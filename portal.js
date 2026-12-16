@@ -499,7 +499,6 @@ export function setupPortal(db) {
     }
     if (item.kind === "회의록" || item.kind === "주요 행사") {
       const meeting = item.kind === "회의록";
-      related.append(node("h3", meeting ? "후속 업무" : "준비 업무"));
       const tasks = node("div");
       const children = items.filter((row) => row.parent_id === item.id);
       {
@@ -537,9 +536,9 @@ export function setupPortal(db) {
           if (task.deadline) row.append(node("span", "마감 " + task.deadline));
           return row;
         });
-        tasks.append(...(checklist.length ? checklist : [node("p", "등록된 준비 업무가 없습니다.")]));
+        tasks.append(...checklist);
       }
-      related.append(tasks);
+      if (children.length) related.append(tasks);
       {
         const defaultGroups = item.source_id === japanMissionSource ? {
           "참가·공지": {
@@ -596,7 +595,7 @@ export function setupPortal(db) {
           editReport(remove ? "분류를 뺐습니다." : "분류를 추가했습니다.");
         }
         const progress = node("p", "등록된 업무 " + existing.length + "건 · 완료 " + existing.filter((row) => row.done).length + "건");
-        related.prepend(progress);
+        if (existing.length) related.prepend(progress);
         const ideas = node("section");
         ideas.className = "item";
         const manage = node("details");
@@ -653,7 +652,8 @@ export function setupPortal(db) {
           }
           ideas.append(major);
         }
-        progress.after(ideas);
+        if (existing.length) progress.after(ideas);
+        else related.prepend(ideas);
       }
     }
     showFiles(container, item.id);
