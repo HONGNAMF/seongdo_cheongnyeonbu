@@ -1,0 +1,2 @@
+alter table public.portal_design add column menu_categories jsonb not null default '[]'::jsonb
+  check (jsonb_typeof(menu_categories) = 'array' and jsonb_array_length(menu_categories) <= 12 and octet_length(menu_categories::text) <= 10000);

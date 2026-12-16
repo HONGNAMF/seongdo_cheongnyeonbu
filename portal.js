@@ -7,7 +7,7 @@ const themeForm = byId("theme-form");
 const baseDesign = {
   title: "성도교회 2027 청년부", intro: "일정과 준비 업무를 함께 관리합니다.",
   background: "#f8f5ec", accent: "#245541", mode: "default", banner_path: null,
-  board_title: "청년부 이야기", board_layout: "blog", season: "auto", weather: "none", font: "system"
+  board_title: "청년부 이야기", board_layout: "blog", season: "auto", weather: "none", font: "system", menu_categories: []
 };
 const fontChoices = {
   system: "system-ui, sans-serif",
@@ -102,6 +102,7 @@ export function setupPortal(db) {
   let channel;
   let design = baseDesign;
   let admin = false;
+  let activeMenu = null;
   let signedIn = false;
   let edit = null;
   let refreshCount = 0;
@@ -116,7 +117,8 @@ export function setupPortal(db) {
   const boardYear = byId("board-year");
   const bucket = db.storage.from("youth-private");
 
-  function page(id) {
+  function page(id, menuId = null) {
+    activeMenu = id === "board" ? menuId : null;
     if (id === "care" && !signedIn) {
       id = "settings";
       report("안부 연락과 연락처는 임원 로그인 후 열 수 있습니다.");
@@ -124,8 +126,9 @@ export function setupPortal(db) {
     document.dispatchEvent(new CustomEvent("portal-page", { detail: id }));
     document.querySelectorAll("[data-view]").forEach((view) => { view.hidden = view.id !== id; });
     if (id === "board") renderBoard();
+    renderMenu();
     document.querySelectorAll("[data-page]").forEach((tab) => {
-      tab.setAttribute("aria-pressed", String(tab.dataset.page === id));
+      tab.setAttribute("aria-pressed", String(tab.dataset.page === id && !activeMenu));
     });
   }
   document.querySelectorAll("[data-page]").forEach((tab) => { tab.onclick = () => page(tab.dataset.page); });
@@ -196,13 +199,27 @@ export function setupPortal(db) {
     showFiles(byId("archives"), null, byId("file-search").value);
     if (!byId("board").hidden) renderBoard();
   }
+  function menuCategories() {
+    return Array.isArray(design.menu_categories) ? design.menu_categories.filter((category) =>
+      category && typeof category.id === "string" && typeof category.name === "string") : [];
+  }
+  function renderMenu() {
+    const categories = menuCategories();
+    if (activeMenu && !categories.some((category) => category.id === activeMenu)) activeMenu = null;
+    byId("custom-menu").replaceChildren(...categories.map((category) => {
+      const tab = button(category.name, () => page("board", category.id));
+      tab.setAttribute("aria-pressed", String(category.id === activeMenu));
+      return tab;
+    }));
+  }
   function renderBoard() {
     if (!boardYear.validity.valid || !boardYear.value) return;
     const list = byId("board-list");
     for (const gallery of list.querySelectorAll("[data-post-photos]")) clearGallery(gallery);
     list.dataset.layout = design.board_layout;
-    byId("board-title").textContent = design.board_title;
-    const posts = items.filter((item) => item.kind === "게시글" && item.details.board_year === boardYear.value)
+    byId("board-title").textContent = menuCategories().find((category) => category.id === activeMenu)?.name || design.board_title;
+    const posts = items.filter((item) => item.kind === "게시글" && item.details.board_year === boardYear.value
+      && (!activeMenu || item.details.menu_category === activeMenu))
       .sort((a, b) => b.created_at.localeCompare(a.created_at));
     const cards = posts.map((post) => {
       const card = node("article");
@@ -227,7 +244,7 @@ export function setupPortal(db) {
   }
   boardYear.oninput = renderBoard;
   byId("new-post").onclick = () => {
-    if (boardYear.reportValidity()) openItem({ kind: "게시글", details: { board_year: boardYear.value } });
+    if (boardYear.reportValidity()) openItem({ kind: "게시글", details: { board_year: boardYear.value, menu_category: activeMenu } });
   };
 
   function renderYear(rows) {
@@ -312,6 +329,8 @@ export function setupPortal(db) {
     items = result[0].data;
     files = result[1].data.sort((a, b) => a.name.localeCompare(b.name, "ko"));
     design = result[2].data || baseDesign;
+    renderMenu();
+    renderMenuSettings();
     renderHome();
     if (editor.open && edit?.id) renderRelated();
     void applyDesign();
@@ -545,7 +564,8 @@ export function setupPortal(db) {
       details: editTarget.details?.mission_category ? {
         ...formDetails(), mission_category: editTarget.details.mission_category,
         mission_subcategory: editTarget.details.mission_subcategory
-      } : formDetails(), parent_id: editTarget.parent_id
+      } : { ...formDetails(), ...(editTarget.details?.menu_category ? { menu_category: editTarget.details.menu_category } : {}) },
+      parent_id: editTarget.parent_id
     };
     if (editTarget.source_id === japanMissionSource) {
       payload = { done: payload.done };
@@ -782,7 +802,7 @@ export function setupPortal(db) {
     document.documentElement.style.setProperty("--accent-ink",
       red * 0.2126 + green * 0.7152 + blue * 0.0722 > 0.179 ? "#000" : "#fff");
     document.title = values.title;
-    byId("board-title").textContent = values.board_title;
+    if (!activeMenu) byId("board-title").textContent = values.board_title;
     setBanner(byId("banner"), values, photo);
   }
   async function preview() {
@@ -816,6 +836,59 @@ export function setupPortal(db) {
   byId("theme-reset").onclick = () => {
     fillTheme(baseDesign);
     report("기본 디자인을 미리 보고 있습니다. 적용하려면 저장하세요.");
+  };
+  let savingMenu = false;
+  async function saveMenu(categories) {
+    if (!admin || !session || savingMenu) return false;
+    const active = session;
+    savingMenu = true;
+    try {
+      const { data, error } = await db.from("portal_design")
+        .update({ menu_categories: categories }).eq("id", 1)
+        .filter("menu_categories", "eq", JSON.stringify(design.menu_categories || []))
+        .select().maybeSingle();
+      if (session !== active) return false;
+      if (error || !data) {
+        report("카테고리를 저장하지 못했습니다. 최신 설정을 불러옵니다.");
+        await refresh();
+        return false;
+      }
+      design = data;
+      renderMenu();
+      renderMenuSettings();
+      report("상단 카테고리를 저장했습니다.");
+      return true;
+    } finally {
+      savingMenu = false;
+    }
+  }
+  function renderMenuSettings() {
+    if (!admin) return;
+    const list = menuCategories().map((category) => {
+      const row = node("p", category.name + " ");
+      row.append(button("메뉴에서 빼기", () => {
+        if (confirm("‘" + category.name + "’ 메뉴를 뺄까요? 작성한 글은 게시판에 남습니다.")) {
+          void saveMenu(menuCategories().filter((entry) => entry.id !== category.id));
+        }
+      }));
+      return row;
+    });
+    byId("menu-settings").replaceChildren(...list);
+  }
+  byId("menu-form").onsubmit = async (event) => {
+    event.preventDefault();
+    const input = event.target.elements.category;
+    const name = input.value.trim();
+    const categories = menuCategories();
+    if (!name) return;
+    if (categories.some((category) => category.name === name)) { report("같은 이름의 카테고리가 있습니다."); return; }
+    if (categories.length >= 12) { report("상단 카테고리는 최대 12개까지 추가할 수 있습니다."); return; }
+    event.submitter.disabled = true;
+    try {
+      if (await saveMenu([...categories, { id: crypto.randomUUID(), name }])) input.value = "";
+    } finally {
+      event.submitter.disabled = false;
+    }
   };
   async function members() {
     const active = session;
@@ -870,6 +943,8 @@ export function setupPortal(db) {
       if (error || !data) throw new Error("could not update");
       if (active !== session) return;
       design = data;
+      renderMenu();
+      renderMenuSettings();
       fillTheme(design);
       report("화면 꾸미기를 저장했습니다.");
       await applyDesign();
@@ -962,6 +1037,7 @@ export function setupPortal(db) {
       await refresh();
       if (admin && session === active) {
         fillTheme(design);
+        renderMenuSettings();
         await members();
       }
     },
@@ -979,6 +1055,9 @@ export function setupPortal(db) {
       byId("admin-settings").hidden = true;
       byId("members").replaceChildren();
       byId("member-form").reset();
+      byId("menu-form").reset();
+      byId("menu-settings").replaceChildren();
+      activeMenu = null;
       byId("archive-add").querySelector("form").reset();
       byId("memo-form").reset();
       byId("file-search").value = "";
@@ -988,6 +1067,7 @@ export function setupPortal(db) {
       items = [];
       files = [];
       design = baseDesign;
+      renderMenu();
       report("");
       closeEditor();
       renderHome();

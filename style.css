@@ -110,3 +110,7 @@ dialog .toolbar { margin-bottom: 12px; }
 .year-calendar button { min-height: 30px; border-radius: 6px; }
 @media (max-width: 760px) { #year-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 420px) { #year-list { grid-template-columns: 1fr; } }
+
+#custom-menu:empty { display: none; }
+#menu-settings p { overflow-wrap: anywhere; }
+#custom-menu { display: contents; }
