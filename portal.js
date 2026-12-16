@@ -313,11 +313,11 @@ export function setupPortal(db) {
     editReport("");
     const post = item.kind === "게시글";
     const mission = item.source_id === japanMissionSource;
-    for (const name of ["cost", "done", "notes"]) {
+    for (const name of ["title", "kind", "event_date", "deadline", "owner", "cost", "notes"]) {
       form.elements[name].closest("label").hidden = mission;
     }
     form.dataset.mode = post ? "post" : "schedule";
-    byId("editor-heading").textContent = post ? (item.id ? "게시글 수정" : "새 게시글") : (item.id ? "기록 수정" : "새 " + item.kind);
+    byId("editor-heading").textContent = mission ? item.title : post ? (item.id ? "게시글 수정" : "새 게시글") : (item.id ? "기록 수정" : "새 " + item.kind);
     byId("editor-owner-label").textContent = post ? "이름" : "담당자";
     byId("editor-notes-label").textContent = post ? "내용" : "비고";
     for (const field of ["title", "kind", "event_date", "deadline", "owner", "cost", "notes"]) {
@@ -419,14 +419,14 @@ export function setupPortal(db) {
     const editTarget = edit;
     const loggedIn = session;
     const values = Object.fromEntries(new FormData(form));
-    const payload = {
+    let payload = {
       title: values.title.trim(), kind: values.kind, event_date: values.event_date || null,
       deadline: values.deadline || null, owner: values.owner.trim(), notes: values.notes.trim(),
       cost: values.cost === "" ? null : Number(values.cost), done: form.elements.done.checked,
       details: formDetails(), parent_id: editTarget.parent_id
     };
     if (editTarget.source_id === japanMissionSource) {
-      for (const name of ["cost", "done", "notes", "details"]) delete payload[name];
+      payload = { done: payload.done };
     }
     const table = db.from("portal_items");
     event.submitter.disabled = true;
