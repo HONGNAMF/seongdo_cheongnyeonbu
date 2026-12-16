@@ -366,7 +366,7 @@ export function setupPortal(db) {
 
   function buildTemplate(details = {}) {
     byId("event-color-fields").hidden = form.elements.kind.value !== "주요 행사";
-    const template = edit?.source_id === japanMissionSource ? [] : templates[form.elements.kind.value] || [];
+    const template = templates[form.elements.kind.value] || [];
     const fields = template.map(([key, title, type]) => {
       const label = node("label", title);
       const input = node(type ? "input" : "textarea");
@@ -459,9 +459,6 @@ export function setupPortal(db) {
     editReport("");
     const post = item.kind === "게시글";
     const mission = item.source_id === japanMissionSource;
-    for (const name of ["title", "kind", "event_date", "deadline", "owner", "cost", "notes"]) {
-      form.elements[name].closest("label").hidden = mission;
-    }
     form.dataset.mode = post ? "post" : "schedule";
     byId("editor-heading").textContent = (mission || (item.id && isEventTask(item))) ? item.title : post ? (item.id ? "게시글 수정" : "새 게시글") : (item.id ? "기록 수정" : "새 " + item.kind);
     byId("editor-owner-label").textContent = post ? "이름" : "담당자";
@@ -713,7 +710,7 @@ export function setupPortal(db) {
     const editTarget = edit;
     const loggedIn = session;
     const values = Object.fromEntries(new FormData(form));
-    let payload = {
+    const payload = {
       title: values.title.trim(), kind: values.kind, event_date: values.event_date || null,
       deadline: values.deadline || null, owner: values.owner.trim(), notes: values.notes.trim(),
       cost: values.cost === "" ? null : Number(values.cost), done: form.elements.done.checked,
@@ -730,9 +727,6 @@ export function setupPortal(db) {
     };
     if (editTarget.id && ((editTarget.kind === "주요 행사" && payload.kind === "주요 행사") ||
       (isEventTask(editTarget) && payload.kind === "일반 업무"))) delete payload.details;
-    if (editTarget.source_id === japanMissionSource) {
-      payload = { done: payload.done, event_color: payload.event_color, event_text_color: payload.event_text_color, event_opacity: payload.event_opacity };
-    }
     const table = db.from("portal_items");
     event.submitter.disabled = true;
     try {
