@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>청년부 안부와 선물</title><link rel="stylesheet" href="style.css">
+<main><header><p>청년부 운영</p><h1>안부와 선물</h1><p>연락과 전달 일정을 임원들과 함께 관리합니다.</p></header>
+<p id="status" role="status"></p>
+<form id="login"><h2>임원 로그인</h2><label>이메일<input name="email" type="email" autocomplete="username" required></label><label>비밀번호<input name="password" type="password" autocomplete="current-password" required></label><button>로그인</button></form>
+<section id="workspace" hidden><nav><button id="logout">로그아웃</button><details><summary>계정 설정</summary><form id="password"><label>현재 비밀번호<input name="current" type="password" autocomplete="current-password" required></label><label>새 비밀번호<input name="next" type="password" autocomplete="new-password" minlength="12" required></label><button>비밀번호 변경</button></form></details></nav>
+<form id="entry"><h2 id="form-title">기록 추가</h2><div class="grid">
+<label>이름<input name="name" required maxlength="100"></label><label>연락처<input name="phone" type="tel" maxlength="40"></label>
+<label>담당자<input name="owner" maxlength="100"></label><label>준비 마감일<input name="deadline" type="date"></label>
+<label>전달 시작일<input name="starts" type="date"></label><label>전달 종료일<input name="ends" type="date"></label>
+<label>상태<select name="state"><option>준비 중</option><option>연락 완료</option><option>전달 완료</option></select></label>
+<label>비고<textarea name="notes" maxlength="2000"></textarea></label></div><button>저장</button> <button id="cancel" type="button" hidden>편집 취소</button></form>
+<h2>공유 목록</h2><div id="records"></div></section></main><script type="module" src="app.js"></script></html>
