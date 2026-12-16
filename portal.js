@@ -197,7 +197,7 @@ export function setupPortal(db) {
     if (!year.validity.valid || !year.value) return;
     const sections = Array.from({ length: 12 }, (_, index) => {
       const key = year.value + "-" + String(index + 1).padStart(2, "0");
-      const records = rows.filter((item) => inMonth(item, key)).sort(itemOrder);
+      const records = rows.filter((item) => monthOf(item.event_date) === key).sort(itemOrder);
       const section = node("section");
       section.className = "year-month";
       const heading = node("h3", monthName(key));
@@ -210,7 +210,7 @@ export function setupPortal(db) {
       for (let day = 0; day < date.getUTCDay(); day++) grid.append(node("span"));
       for (let day = 1; day <= last; day++) {
         const current = key + "-" + String(day).padStart(2, "0");
-        const matches = records.filter((item) => item.event_date === current || item.deadline === current);
+        const matches = records.filter((item) => item.event_date === current);
         const cell = matches.length ? button(String(day), () => {
           month.value = key;
           renderMonth(scheduled());
