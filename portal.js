@@ -156,6 +156,52 @@ export function setupPortal(db) {
   eventPanel.className = "item";
   eventPanel.hidden = true;
   form.after(eventPanel);
+  const fieldLabels = { deadline: "준비 마감일", owner: "담당자", cost: "예상 비용(원)", done: "완료", notes: "비고" };
+  const fieldKeys = Object.keys(fieldLabels);
+  const fieldAnchors = new Map(fieldKeys.map((key) => {
+    const label = form.elements[key].closest("label");
+    const anchor = document.createComment(key);
+    label.before(anchor);
+    return [key, { label, anchor }];
+  }));
+  const orderedFields = node("div");
+  orderedFields.className = "grid";
+  const fieldSettings = node("details");
+  fieldSettings.className = "item";
+  form.elements.kind.closest(".grid").after(orderedFields, fieldSettings);
+
+  function fieldOrder(saved) {
+    const preferred = Array.isArray(saved) ? saved.filter((key) => fieldKeys.includes(key)) : [];
+    return [...new Set([...preferred, ...fieldKeys])];
+  }
+  function renderFieldSettings() {
+    const isEvent = form.elements.kind.value === "주요 행사";
+    orderedFields.hidden = !isEvent;
+    fieldSettings.hidden = !isEvent;
+    if (!isEvent) {
+      for (const { label, anchor } of fieldAnchors.values()) anchor.after(label);
+      return;
+    }
+    const order = fieldOrder(edit?.editorFieldOrder);
+    orderedFields.append(...order.map((key) => fieldAnchors.get(key).label));
+    const rows = order.map((key, index) => {
+      const row = node("div", fieldLabels[key]);
+      row.className = "toolbar";
+      for (const [title, offset] of [["위로", -1], ["아래로", 1]]) {
+        const move = button(title, () => {
+          const next = [...order];
+          [next[index], next[index + offset]] = [next[index + offset], next[index]];
+          edit.editorFieldOrder = next;
+          renderFieldSettings();
+        });
+        move.setAttribute("aria-label", fieldLabels[key] + " " + title);
+        move.disabled = index + offset < 0 || index + offset >= order.length;
+        row.append(move);
+      }
+      return row;
+    });
+    fieldSettings.replaceChildren(node("summary", "입력 항목 순서"), node("p", "순서를 바꾸고 행사 저장을 누르면 적용됩니다."), ...rows);
+  }
 
   function page(id, menuId = null) {
     activeMenu = id === "board" ? menuId : null;
@@ -489,7 +535,10 @@ export function setupPortal(db) {
   form.elements.event_transparency.oninput = (event) => {
     byId("event-transparency-value").textContent = event.target.value + "%";
   };
-  form.elements.kind.onchange = () => buildTemplate({ ...(edit?.details || {}), ...formDetails() });
+  form.elements.kind.onchange = () => {
+    buildTemplate({ ...(edit?.details || {}), ...formDetails() });
+    renderFieldSettings();
+  };
   function isEventTask(item) {
     return item.kind === "일반 업무" && items.some((parent) => parent.id === item.parent_id && ["주요 행사", "회의록"].includes(parent.kind));
   }
@@ -707,7 +756,7 @@ export function setupPortal(db) {
     };
   }
   function openItem(item = {}, parent = null) {
-    edit = { ...item, parent_id: item.parent_id ?? parent };
+    edit = { ...item, parent_id: item.parent_id ?? parent, editorFieldOrder: fieldOrder(item.details?.editor_fields) };
     form.reset();
     editReport("");
     const post = item.kind === "게시글";
@@ -728,6 +777,8 @@ export function setupPortal(db) {
     form.elements.event_transparency.value = String(100 - (edit.event_opacity ?? 100));
     byId("event-transparency-value").textContent = form.elements.event_transparency.value + "%";
     buildTemplate(edit.details);
+    fieldSettings.open = false;
+    renderFieldSettings();
     renderRelated();
     if (edit.kind !== "주요 행사" && edit.kind !== "회의록") form.after(eventPanel);
     renderEventDetails(edit);
@@ -824,26 +875,14 @@ export function setupPortal(db) {
         const stored = item.details.mission_categories;
         const groups = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : defaultGroups;
         const existing = items.filter((row) => row.parent_id === item.id);
-        async function changeCategory(path, remove) {
-          const updated = structuredClone(groups);
-          if (remove) {
-            if (!confirm("‘" + path.at(-1) + "’ 분류를 뺄까요? 등록한 업무는 남습니다.")) return;
-            if (path.length === 1) delete updated[path[0]];
-            else delete updated[path[0]][path[1]];
-          } else {
-            const input = prompt(path.length ? "새 소메뉴 이름" : "새 중메뉴 이름");
-            if (input === null) return;
-            const name = input.trim();
-            if (!name || name.length > 50 || ["__proto__", "constructor", "prototype"].includes(name)) {
-              editReport("분류 이름을 1~50자로 입력해 주세요.");
-              return;
-            }
-            const target = path.length ? updated[path[0]] : updated;
-            if (Object.hasOwn(target, name)) { editReport("같은 이름의 분류가 있습니다."); return; }
-            target[name] = path.length ? [] : {};
-          }
+        const storedOrder = item.details.mission_category_order;
+        const namesInOrder = [...new Set([
+          ...(Array.isArray(storedOrder) ? storedOrder.filter((name) => Object.hasOwn(groups, name)) : []),
+          ...Object.keys(groups)
+        ])];
+        async function saveCategories(updated, order, message, newPath) {
           const { data, error } = await db.from("portal_items")
-            .update({ details: { ...item.details, mission_categories: updated } })
+            .update({ details: { ...item.details, mission_categories: updated, mission_category_order: order } })
             .eq("id", item.id).eq("version", item.version).select().maybeSingle();
           if (edit?.id !== item.id) return;
           if (error || !data) {
@@ -855,7 +894,39 @@ export function setupPortal(db) {
           edit.version = data.version;
           edit.details = data.details;
           renderRelated();
-          editReport(remove ? "분류를 뺐습니다." : "분류를 추가했습니다.");
+          if (newPath) {
+            const paths = [JSON.stringify(newPath.slice(0, 1)), JSON.stringify(newPath)];
+            const opened = [...related.querySelectorAll("details[data-category]")].filter((node) => paths.includes(node.dataset.category));
+            opened.forEach((entry) => { entry.open = true; });
+            opened.at(-1)?.scrollIntoView({ block: "nearest" });
+          }
+          editReport(message);
+        }
+        async function changeCategory(path, remove) {
+          const updated = structuredClone(groups);
+          let order = [...namesInOrder];
+          let newPath;
+          if (remove) {
+            if (!confirm("‘" + path.at(-1) + "’ 분류를 뺄까요? 등록한 업무는 남습니다.")) return;
+            if (path.length === 1) {
+              delete updated[path[0]];
+              order = order.filter((name) => name !== path[0]);
+            } else delete updated[path[0]][path[1]];
+          } else {
+            const input = prompt(path.length ? "새 소메뉴 이름" : "새 중메뉴 이름");
+            if (input === null) return;
+            const name = input.trim();
+            if (!name || name.length > 50 || ["__proto__", "constructor", "prototype"].includes(name)) {
+              editReport("분류 이름을 1~50자로 입력해 주세요.");
+              return;
+            }
+            const target = path.length ? updated[path[0]] : updated;
+            if (Object.hasOwn(target, name)) { editReport("같은 이름의 분류가 있습니다."); return; }
+            target[name] = path.length ? [] : {};
+            if (!path.length) order.push(name);
+            newPath = [...path, name];
+          }
+          await saveCategories(updated, order, remove ? "분류를 뺐습니다." : "분류를 추가했습니다.", newPath);
         }
         const progress = node("p", "등록된 업무 " + existing.length + "건 · 완료 " + existing.filter((row) => row.done).length + "건");
         if (existing.length) related.prepend(progress);
@@ -866,7 +937,8 @@ export function setupPortal(db) {
         const addContent = button("내용 추가", () => openItem({ kind: "일반 업무" }, item.id));
         addContent.id = "add-record-content";
         ideas.append(node("h3", meeting ? "회의록 내용" : "행사 내용"), addContent, manage);
-        for (const [category, groupsWithinCategory] of Object.entries(groups)) {
+        for (const [index, category] of namesInOrder.entries()) {
+          const groupsWithinCategory = groups[category];
           const major = node("details");
           major.className = "item";
           if (!groupsWithinCategory || typeof groupsWithinCategory !== "object" || Array.isArray(groupsWithinCategory)) continue;
@@ -879,6 +951,16 @@ export function setupPortal(db) {
           middleOptions.className = "toolbar";
           middleOptions.append(button("소메뉴 추가", () => changeCategory([category], false)),
             button("중메뉴 빼기", () => changeCategory([category], true)));
+          for (const [label, offset] of [["위로", -1], ["아래로", 1]]) {
+            const move = button(label, () => {
+              const order = [...namesInOrder];
+              [order[index], order[index + offset]] = [order[index + offset], order[index]];
+              void saveCategories(groups, order, "분류 순서를 저장했습니다.");
+            });
+            move.disabled = index + offset < 0 || index + offset >= namesInOrder.length;
+            move.setAttribute("aria-label", category + " " + label);
+            middleOptions.append(move);
+          }
           middleManagement.append(node("summary", "분류 관리"), middleOptions);
           majorActions.append(button("내용 추가", () => openItem({
             kind: "일반 업무", details: { mission_category: category, mission_subcategory: "" }
@@ -957,11 +1039,12 @@ export function setupPortal(db) {
         mission_subcategory: editTarget.details.mission_subcategory
       } : { ...formDetails(),
         ...(editTarget.details?.menu_category ? { menu_category: editTarget.details.menu_category } : {}),
-        ...(editTarget.details?.mission_categories ? { mission_categories: editTarget.details.mission_categories } : {}) },
+        ...(editTarget.details?.mission_categories ? { mission_categories: editTarget.details.mission_categories } : {}),
+        ...(editTarget.details?.mission_category_order ? { mission_category_order: editTarget.details.mission_category_order } : {}) },
       parent_id: editTarget.parent_id
     };
-    if (editTarget.id && ((editTarget.kind === "주요 행사" && payload.kind === "주요 행사") ||
-      (isEventTask(editTarget) && payload.kind === "일반 업무"))) delete payload.details;
+    if (payload.kind === "주요 행사") payload.details = { ...editTarget.details, editor_fields: editTarget.editorFieldOrder };
+    if (editTarget.id && isEventTask(editTarget) && payload.kind === "일반 업무") delete payload.details;
     const table = db.from("portal_items");
     event.submitter.disabled = true;
     try {
