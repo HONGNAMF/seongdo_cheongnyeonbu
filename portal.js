@@ -567,7 +567,7 @@ export function setupPortal(db) {
         });
         tasks.append(...checklist);
       }
-      if (children.length) related.append(tasks);
+      if (children.length) related.prepend(tasks);
       {
         const defaultGroups = item.source_id === japanMissionSource ? {
           "참가·공지": {
@@ -579,7 +579,7 @@ export function setupPortal(db) {
             "팀 운영": ["팀별 역할과 통역 담당 정하기", "사역 준비물 점검"]
           },
           "여행·생활": {
-            "항공·숙소·이동": ["일본선교 항공권 견적", "숙소 및 현지 이동 확인", "집결 시간과 장소 정리"],
+            "항공·숙소·이동": ["숙소 및 현지 이동 확인", "집결 시간과 장소 정리"],
             "안전": ["여행자 보험 및 비상 연락망 준비"]
           },
           "예산·정산": {
@@ -682,8 +682,7 @@ export function setupPortal(db) {
           }
           ideas.append(major);
         }
-        if (existing.length) progress.after(ideas);
-        else related.prepend(ideas);
+        related.append(ideas);
       }
     }
     showFiles(container, item.id);
