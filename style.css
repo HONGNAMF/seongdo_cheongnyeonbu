@@ -115,5 +115,6 @@ dialog .toolbar { margin-bottom: 12px; }
 #menu-settings p { overflow-wrap: anywhere; }
 #custom-menu { display: contents; }
 
-.item.event-colored { border-inline-start: 5px solid var(--event-color); background: color-mix(in srgb, var(--event-color) 11%, #fffdf8); }
+.item.event-colored { border-color: var(--event-color); background: var(--event-color); color: var(--event-ink); }
+.item.event-colored .item-title { color: inherit; }
 button.event-colored { color: #fff; background: color-mix(in srgb, var(--event-color) 42%, #132920); }

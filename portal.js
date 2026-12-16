@@ -98,8 +98,18 @@ function button(text, action) {
 function applyEventColor(element, color) {
   const active = typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color);
   element.classList.toggle("event-colored", active);
-  if (active) element.style.setProperty("--event-color", color);
-  else element.style.removeProperty("--event-color");
+  if (active) {
+    const [red, green, blue] = color.slice(1).match(/../g).map((hex) => {
+      const value = parseInt(hex, 16) / 255;
+      return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    const luminance = red * 0.2126 + green * 0.7152 + blue * 0.0722;
+    element.style.setProperty("--event-color", color);
+    element.style.setProperty("--event-ink", luminance > 0.179 ? "#000" : "#fff");
+  } else {
+    element.style.removeProperty("--event-color");
+    element.style.removeProperty("--event-ink");
+  }
 }
 function report(message) { byId("portal-status").textContent = message; }
 function editReport(message) { byId("editor-status").textContent = message; }
