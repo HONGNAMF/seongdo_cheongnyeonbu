@@ -571,7 +571,7 @@ export function setupPortal(db) {
             if (path.length === 1) delete updated[path[0]];
             else delete updated[path[0]][path[1]];
           } else {
-            const input = prompt(path.length ? "새 소분류 이름" : "새 대분류 이름");
+            const input = prompt(path.length ? "새 소메뉴 이름" : "새 중메뉴 이름");
             if (input === null) return;
             const name = input.trim();
             if (!name || name.length > 50 || ["__proto__", "constructor", "prototype"].includes(name)) {
@@ -601,7 +601,7 @@ export function setupPortal(db) {
         related.prepend(progress);
         const ideas = node("section");
         ideas.className = "item";
-        ideas.append(node("h3", "준비 업무 분류"), button("대분류 추가", () => changeCategory([], false)));
+        ideas.append(node("h3", "일본선교 준비 메뉴"), button("중메뉴 추가", () => changeCategory([], false)));
         for (const [category, groupsWithinCategory] of Object.entries(groups)) {
           const major = node("details");
           major.className = "item";
@@ -610,8 +610,8 @@ export function setupPortal(db) {
           major.open = expanded.has(major.dataset.category);
           const majorActions = node("div");
           majorActions.className = "toolbar";
-          majorActions.append(button("소분류 추가", () => changeCategory([category], false)),
-            button("대분류 빼기", () => changeCategory([category], true)));
+          majorActions.append(button("소메뉴 추가", () => changeCategory([category], false)),
+            button("중메뉴 빼기", () => changeCategory([category], true)));
           major.append(node("summary", category), majorActions);
           for (const [subcategory, names] of Object.entries(groupsWithinCategory)) {
             const minor = node("details");
@@ -634,15 +634,15 @@ export function setupPortal(db) {
             }
             const actions = node("div");
             actions.className = "toolbar";
-            actions.append(button("이 분류에 업무 등록", () => openItem({
+            actions.append(button("이 소메뉴에 업무 추가", () => openItem({
               kind: "일반 업무", details: { mission_category: category, mission_subcategory: subcategory }
-            }, item.id)), button("소분류 빼기", () => changeCategory([category, subcategory], true)));
+            }, item.id)), button("소메뉴 빼기", () => changeCategory([category, subcategory], true)));
             minor.append(options, actions);
             major.append(minor);
           }
           ideas.append(major);
         }
-        related.append(ideas);
+        progress.after(ideas);
       }
     }
     showFiles(container, item.id);
