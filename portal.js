@@ -341,6 +341,33 @@ export function setupPortal(db) {
     }
     const parent = items.find((row) => row.id === item.parent_id);
     if (parent) related.append(button("상위 기록 · " + parent.title, () => openItem(parent)));
+    if (parent?.source_id === japanMissionSource && item.kind === "일반 업무") {
+      const remove = button("업무 삭제", async () => {
+        const target = edit;
+        if (!target || !confirm("‘" + target.title + "’ 업무를 삭제할까요?")) return;
+        remove.disabled = true;
+        try {
+          const { data, error } = await db.from("portal_items").delete()
+            .eq("id", target.id).eq("version", target.version).select("id").maybeSingle();
+          if (edit !== target) return;
+          if (error) {
+            editReport(error.code === "23503" ? "연결된 첨부자료 또는 하위 업무가 있어 삭제할 수 없습니다." : "업무를 삭제하지 못했습니다.");
+            return;
+          }
+          if (!data) {
+            editReport("다른 사람이 먼저 수정했거나 삭제했습니다. 최신 기록을 다시 열어 주세요.");
+            return;
+          }
+          items = items.filter((record) => record.id !== target.id);
+          openItem(parent);
+          editReport("업무를 삭제했습니다.");
+          await refresh();
+        } finally {
+          remove.disabled = false;
+        }
+      });
+      related.append(remove);
+    }
     if (item.kind === "회의록" || item.kind === "주요 행사") {
       const meeting = item.kind === "회의록";
       related.append(node("h3", meeting ? "후속 업무" : "준비 업무"));
