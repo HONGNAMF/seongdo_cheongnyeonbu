@@ -148,6 +148,8 @@ export function setupPortal(db) {
   let previewCounter = 0;
   let sourcePhotoPath;
   const galleries = new Map();
+  const menuTablePanels = new Map();
+  let menuTableOwner = null;
   const month = byId("month");
   const year = byId("year");
   const boardYear = byId("board-year");
@@ -468,8 +470,9 @@ export function setupPortal(db) {
     let cursor;
     while (true) {
       let request = db.from(table).select("*").order(key).limit(batchSize);
+      if (table === "portal_contact_tables") request = request.order("section_key").range(rows.length, rows.length + batchSize - 1);
       if (activeOnly) request = request.is("archived_at", null);
-      if (cursor) request = request.gt(key, cursor);
+      if (cursor && table !== "portal_contact_tables") request = request.gt(key, cursor);
       const { data, error } = await request;
       if (error) return { error };
       rows.push(...data);
@@ -542,14 +545,14 @@ export function setupPortal(db) {
   function isEventTask(item) {
     return item.kind === "일반 업무" && items.some((parent) => parent.id === item.parent_id && ["주요 행사", "회의록"].includes(parent.kind));
   }
-  async function renderDetailTable(item, container) {
+  async function renderDetailTable(item, container, sectionKey = "") {
     if (!signedIn) {
       container.append(node("p", "비공개 표는 승인된 임원이 로그인한 뒤 사용할 수 있습니다."));
       return;
     }
     const active = session;
     const { data, error } = await db.from("portal_contact_tables").select("columns,entries,version")
-      .eq("item_id", item.id).maybeSingle();
+      .eq("item_id", item.id).eq("section_key", sectionKey).maybeSingle();
     if (active !== session || !container.isConnected) return;
     const status = node("p");
     status.setAttribute("role", "status");
@@ -649,8 +652,8 @@ export function setupPortal(db) {
           const table = db.from("portal_contact_tables");
           const payload = { columns, entries: rows };
           const request = version
-            ? table.update(payload).eq("item_id", item.id).eq("version", version)
-            : table.insert({ ...payload, item_id: item.id });
+            ? table.update(payload).eq("item_id", item.id).eq("section_key", sectionKey).eq("version", version)
+            : table.insert({ ...payload, item_id: item.id, section_key: sectionKey });
           const result = await request.select("version").maybeSingle();
           if (active !== session || !container.isConnected) return;
           if (result.error || !result.data) {
@@ -671,7 +674,7 @@ export function setupPortal(db) {
         try {
           if (version) {
             const result = await db.from("portal_contact_tables").delete()
-              .eq("item_id", item.id).eq("version", version).select("item_id").maybeSingle();
+              .eq("item_id", item.id).eq("section_key", sectionKey).eq("version", version).select("item_id").maybeSingle();
             if (active !== session || !container.isConnected) return;
             if (result.error || !result.data) { status.textContent = "표를 삭제하지 못했습니다. 상세 화면을 다시 열어 주세요."; return; }
           }
@@ -818,11 +821,57 @@ export function setupPortal(db) {
     if (task.deadline) row.append(node("span", "마감 " + task.deadline));
     return row;
   }
+  function menuCollection(item, path) {
+    const sectionKey = JSON.stringify(path);
+    const block = node("section");
+    block.className = "item";
+    block.append(node("h4", "취합할 내용"));
+    const notes = item.details.collection_notes || {};
+    const currentNote = typeof notes[sectionKey] === "string" ? notes[sectionKey] : "";
+    block.append(node("p", currentNote || "취합할 내용을 적어 주세요."));
+    block.append(button("안내 수정", async () => {
+      const answer = prompt("무엇을 취합하면 되는지 알려 주세요.", currentNote);
+      if (answer === null) return;
+      const text = answer.trim();
+      if (text.length > 400) { editReport("안내는 400자까지 적을 수 있습니다."); return; }
+      const latest = items.find((row) => row.id === item.id);
+      if (!latest) return;
+      const latestNotes = latest.details.collection_notes || {};
+      if ((latestNotes[sectionKey] || "") !== currentNote) {
+        editReport("다른 사람이 안내를 수정했습니다. 다시 열어 주세요.");
+        await refresh();
+        return;
+      }
+      const { data, error } = await db.from("portal_items")
+        .update({ details: { ...latest.details, collection_notes: { ...latestNotes, [sectionKey]: text } } })
+        .eq("id", latest.id).eq("version", latest.version).select().maybeSingle();
+      if (edit?.id !== item.id) return;
+      if (error || !data) { editReport("안내를 저장하지 못했습니다. 다시 시도해 주세요."); await refresh(); return; }
+      items = items.map((row) => row.id === data.id ? data : row);
+      edit.version = data.version;
+      edit.details = data.details;
+      renderRelated();
+      editReport("취합 안내를 저장했습니다.");
+    }));
+    let table = menuTablePanels.get(sectionKey);
+    if (!table) {
+      table = node("section");
+      table.className = "detail-table";
+      menuTablePanels.set(sectionKey, table);
+      void renderDetailTable(item, table, sectionKey);
+    }
+    block.append(table);
+    return block;
+  }
   function renderRelated() {
     const related = byId("related");
     const expanded = new Set([...related.querySelectorAll("details[open][data-category]")].map((element) => element.dataset.category));
     related.replaceChildren();
     const item = edit?.id && items.find((row) => row.id === edit.id);
+    if (menuTableOwner !== item?.id) {
+      menuTableOwner = item?.id;
+      menuTablePanels.clear();
+    }
     const container = byId("item-files");
     const upload = byId("item-upload");
     if (!item) {
@@ -972,14 +1021,14 @@ export function setupPortal(db) {
           for (const task of existing.filter((row) => row.details.mission_category === category && !row.details.mission_subcategory)) {
             majorActions.append(checklistEntry(task, item.id));
           }
-          major.append(node("summary", category), majorActions);
+          major.append(node("summary", category), menuCollection(item, [category]), majorActions);
           for (const [subcategory, names] of Object.entries(groupsWithinCategory)) {
             const minor = node("details");
             minor.className = "item";
             if (!Array.isArray(names)) continue;
             minor.dataset.category = JSON.stringify([category, subcategory]);
             minor.open = expanded.has(minor.dataset.category);
-            minor.append(node("summary", subcategory));
+            minor.append(node("summary", subcategory), menuCollection(item, [category, subcategory]));
             const options = node("div");
             options.className = "toolbar";
             const assigned = existing.filter((row) => row.details.mission_category === category && row.details.mission_subcategory === subcategory);
@@ -1015,6 +1064,8 @@ export function setupPortal(db) {
   byId("editor-close").onclick = closeEditor;
   editor.addEventListener("close", () => {
     edit = null;
+    menuTableOwner = null;
+    menuTablePanels.clear();
     form.reset();
     renderEventDetails({});
     byId("template-fields").replaceChildren();
@@ -1044,7 +1095,8 @@ export function setupPortal(db) {
       } : { ...formDetails(),
         ...(editTarget.details?.menu_category ? { menu_category: editTarget.details.menu_category } : {}),
         ...(editTarget.details?.mission_categories ? { mission_categories: editTarget.details.mission_categories } : {}),
-        ...(editTarget.details?.mission_category_order ? { mission_category_order: editTarget.details.mission_category_order } : {}) },
+        ...(editTarget.details?.mission_category_order ? { mission_category_order: editTarget.details.mission_category_order } : {}),
+        ...(editTarget.details?.collection_notes ? { collection_notes: editTarget.details.collection_notes } : {}) },
       parent_id: editTarget.parent_id
     };
     if (payload.kind === "주요 행사") payload.details = { ...editTarget.details, editor_fields: editTarget.editorFieldOrder };
