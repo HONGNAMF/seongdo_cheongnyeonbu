@@ -160,7 +160,8 @@ export function setupPortal(db) {
   form.after(eventPanel);
   const fieldLabels = { deadline: "준비 마감일", owner: "담당자", done: "완료", notes: "비고", cost: "예상 비용(원)" };
   const fieldKeys = Object.keys(fieldLabels);
-  const fieldAnchors = new Map(fieldKeys.map((key) => {
+  const contentFields = { kind: "구분", event_date: "행사일", ...fieldLabels };
+  const fieldAnchors = new Map(Object.keys(contentFields).map((key) => {
     const label = form.elements[key].closest("label");
     const anchor = document.createComment(key);
     label.before(anchor);
@@ -175,23 +176,47 @@ export function setupPortal(db) {
   editorGrid.append(orderedFields);
   editorGrid.after(fieldSettings);
 
-  function fieldOrder(saved) {
-    const preferred = Array.isArray(saved) ? saved.filter((key) => fieldKeys.includes(key)) : [];
-    return [...new Set([...preferred, ...fieldKeys])];
+  function fieldOrder(saved, keys) {
+    const preferred = Array.isArray(saved) ? saved.filter((key) => keys.includes(key)) : [];
+    return [...new Set([...preferred, ...keys])];
   }
   function renderFieldSettings() {
-    const isEvent = form.elements.kind.value === "주요 행사";
-    editorGrid.classList.toggle("event-field-grid", isEvent);
-    orderedFields.hidden = !isEvent;
-    fieldSettings.hidden = !isEvent;
-    if (!isEvent) {
-      for (const { label, anchor } of fieldAnchors.values()) anchor.after(label);
-      return;
+    const eventMode = form.elements.kind.value === "주요 행사";
+    const contentMode = Boolean(edit?.parent_id && form.elements.kind.value === "일반 업무");
+    const flexible = eventMode || contentMode;
+    for (const { label, anchor } of fieldAnchors.values()) {
+      label.hidden = false;
+      anchor.after(label);
     }
-    const order = fieldOrder(edit?.editorFieldOrder);
-    orderedFields.append(...order.map((key) => fieldAnchors.get(key).label));
+    orderedFields.replaceChildren();
+    editorGrid.classList.toggle("event-field-grid", flexible);
+    orderedFields.hidden = !flexible;
+    fieldSettings.hidden = !flexible;
+    if (!flexible || !edit) return;
+    const custom = edit.customFields;
+    const keys = [...(contentMode ? Object.keys(contentFields) : fieldKeys), ...custom.map((field) => field.id)];
+    const order = fieldOrder(edit.editorFieldOrder, keys);
+    const labels = new Map(Object.entries(contentFields));
+    for (const field of custom) labels.set(field.id, field.label);
+    for (const key of order) {
+      const builtIn = fieldAnchors.get(key)?.label;
+      if (builtIn) {
+        builtIn.hidden = edit.hiddenEditorFields.includes(key);
+        orderedFields.append(builtIn);
+      } else {
+        const field = custom.find((entry) => entry.id === key);
+        const label = node("label", field.label);
+        const input = node("textarea");
+        input.maxLength = 3000;
+        input.value = field.value;
+        input.oninput = () => { field.value = input.value; };
+        label.append(input);
+        orderedFields.append(label);
+      }
+    }
     const rows = order.map((key, index) => {
-      const row = node("div", fieldLabels[key]);
+      const label = labels.get(key);
+      const row = node("div", label);
       row.className = "toolbar";
       for (const [title, offset] of [["위로", -1], ["아래로", 1]]) {
         const move = button(title, () => {
@@ -200,13 +225,35 @@ export function setupPortal(db) {
           edit.editorFieldOrder = next;
           renderFieldSettings();
         });
-        move.setAttribute("aria-label", fieldLabels[key] + " " + title);
+        move.setAttribute("aria-label", label + " " + title);
         move.disabled = index + offset < 0 || index + offset >= order.length;
         row.append(move);
       }
+      if (fieldAnchors.has(key)) {
+        const hidden = edit.hiddenEditorFields.includes(key);
+        row.append(button(hidden ? "표시" : "숨기기", () => {
+          edit.hiddenEditorFields = hidden ? edit.hiddenEditorFields.filter((name) => name !== key) : [...edit.hiddenEditorFields, key];
+          renderFieldSettings();
+        }));
+      } else {
+        row.append(button("항목 삭제", () => {
+          if (!confirm("‘" + label + "’ 항목과 입력한 값을 삭제할까요?")) return;
+          edit.customFields = custom.filter((field) => field.id !== key);
+          edit.editorFieldOrder = order.filter((name) => name !== key);
+          renderFieldSettings();
+        }));
+      }
       return row;
     });
-    fieldSettings.replaceChildren(node("summary", "입력 항목 순서"), node("p", "순서를 바꾸고 행사 저장을 누르면 적용됩니다."), ...rows);
+    const addField = button("입력 항목 추가", () => {
+      const label = prompt("새 입력 항목 이름")?.trim();
+      if (!label) return;
+      if (label.length > 60) { editReport("항목 이름은 60자까지 적을 수 있습니다."); return; }
+      edit.customFields.push({ id: crypto.randomUUID(), label, value: "" });
+      renderFieldSettings();
+    });
+    addField.disabled = custom.length >= 20;
+    fieldSettings.replaceChildren(node("summary", "입력 항목 설정"), ...rows, addField);
   }
 
   function page(id, menuId = null) {
@@ -555,16 +602,17 @@ export function setupPortal(db) {
       return;
     }
     const active = session;
-    const { data, error } = await db.from("portal_contact_tables").select("columns,entries,version")
-      .eq("item_id", item.id).eq("section_key", sectionKey).maybeSingle();
+    const { data, error } = item.id
+      ? await db.from("portal_contact_tables").select("columns,entries,version").eq("item_id", item.id).eq("section_key", sectionKey).maybeSingle()
+      : {};
     if (active !== session || !container.isConnected) return;
     const status = node("p");
     status.setAttribute("role", "status");
     container.append(node("h3", "표"), status);
     if (error) { status.textContent = "표를 불러오지 못했습니다."; return; }
     let version = data?.version;
-    let columns = data?.columns || [];
-    let rows = data?.entries || [];
+    let columns = data?.columns || item.tableDraft?.columns || [];
+    let rows = data?.entries || item.tableDraft?.entries || [];
     let saving = false;
     const controls = node("div");
     container.append(controls);
@@ -582,6 +630,7 @@ export function setupPortal(db) {
     }
 
     function render() {
+      if (!item.id) item.tableDraft = columns.length ? { columns, entries: rows } : null;
       controls.replaceChildren();
       if (!columns.length) {
         const choose = node("details");
@@ -692,7 +741,10 @@ export function setupPortal(db) {
           remove.disabled = false;
         }
       });
-      actions.append(newRow, newColumn, save, remove);
+      actions.append(newRow, newColumn);
+      if (item.id) actions.append(save);
+      else actions.append(node("span", "내용을 저장하면 표도 함께 저장됩니다."));
+      actions.append(remove);
       controls.append(scroll, actions);
     }
     render();
@@ -700,7 +752,7 @@ export function setupPortal(db) {
   function renderEventDetails(item) {
     const eventTask = isEventTask(item);
     const meeting = item.kind === "회의록";
-    const show = Boolean(item.id && (item.kind === "주요 행사" || meeting || eventTask));
+    const show = Boolean(eventTask || (item.id && (item.kind === "주요 행사" || meeting)));
     const expanded = show && (eventPanel.dataset.item === item.id ? eventPanel.open : eventTask);
     eventPanel.replaceChildren();
     eventPanel.hidden = !show;
@@ -709,7 +761,7 @@ export function setupPortal(db) {
     if (!show) return;
     const tableContainer = node("section");
     tableContainer.className = "detail-table";
-    if (meeting || item.kind === "주요 행사") {
+    if (meeting || item.kind === "주요 행사" || !item.id) {
       eventPanel.append(node("summary", "표"), tableContainer);
       void renderDetailTable(item, tableContainer);
       return;
@@ -763,7 +815,15 @@ export function setupPortal(db) {
     };
   }
   function openItem(item = {}, parent = null) {
-    edit = { ...item, parent_id: item.parent_id ?? parent, editorFieldOrder: fieldOrder(item.details?.editor_fields) };
+    const details = item.details || {};
+    edit = {
+      ...item, parent_id: item.parent_id ?? parent, editorFieldOrder: details.editor_fields,
+      hiddenEditorFields: Array.isArray(details.hidden_editor_fields) ? [...details.hidden_editor_fields] : [],
+      customFields: Array.isArray(details.custom_editor_fields)
+        ? details.custom_editor_fields.filter((field) => field?.id && typeof field.label === "string")
+          .map(({ id, label, value }) => ({ id, label, value: String(value ?? "") }))
+        : []
+    };
     form.reset();
     editReport("");
     const post = item.kind === "게시글";
@@ -1103,8 +1163,16 @@ export function setupPortal(db) {
         ...(editTarget.details?.collection_notes ? { collection_notes: editTarget.details.collection_notes } : {}) },
       parent_id: editTarget.parent_id
     };
-    if (payload.kind === "주요 행사") payload.details = { ...editTarget.details, editor_fields: editTarget.editorFieldOrder };
-    if (editTarget.id && isEventTask(editTarget) && payload.kind === "일반 업무") delete payload.details;
+    const contentMode = Boolean(editTarget.parent_id && payload.kind === "일반 업무");
+    if (payload.kind === "주요 행사" || contentMode) {
+      const fields = [...(contentMode ? Object.keys(contentFields) : fieldKeys), ...editTarget.customFields.map((field) => field.id)];
+      payload.details = {
+        ...editTarget.details, ...payload.details,
+        editor_fields: fieldOrder(editTarget.editorFieldOrder, fields),
+        hidden_editor_fields: editTarget.hiddenEditorFields,
+        custom_editor_fields: editTarget.customFields
+      };
+    }
     const table = db.from("portal_items");
     event.submitter.disabled = true;
     try {
@@ -1116,6 +1184,17 @@ export function setupPortal(db) {
       if (error) { editReport("저장하지 못했습니다. 입력값과 임원 권한을 확인해 주세요."); return; }
       if (!data) { editReport("다른 임원이 먼저 수정했습니다. 입력 내용은 이 창에 남아 있습니다."); return; }
       items = [...items.filter((item) => item.id !== data.id), data];
+      if (signedIn && editTarget.tableDraft?.columns.length) {
+        const savedTable = await db.from("portal_contact_tables")
+          .insert({ item_id: data.id, section_key: "", ...editTarget.tableDraft });
+        if (loggedIn !== session || edit !== editTarget) return;
+        if (savedTable.error) {
+          openItem({ ...data, tableDraft: editTarget.tableDraft });
+          editReport("내용은 저장했습니다. 표는 이 화면에서 다시 표 저장을 눌러 주세요.");
+          await refresh();
+          return;
+        }
+      }
       if (data.parent_id && items.some((item) => item.id === data.parent_id)) {
         openItem(items.find((item) => item.id === data.parent_id));
       } else {
