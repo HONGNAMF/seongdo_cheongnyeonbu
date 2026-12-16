@@ -1,0 +1,798 @@
+import { daysLabel } from "./dates.js";
+
+const byId = (id) => document.getElementById(id);
+const editor = byId("editor");
+const form = byId("item-form");
+const themeForm = byId("theme-form");
+const baseDesign = {
+  title: "성도교회 2027 청년부", intro: "일정과 준비 업무를 함께 관리합니다.",
+  background: "#f8f5ec", accent: "#245541", mode: "default", banner_path: null,
+  board_title: "청년부 이야기", board_layout: "blog", season: "auto", weather: "none"
+};
+const templates = {
+  "게시글": [["board_year", "게시 연도", "number"]],
+  "주요 행사": [
+    ["overview", "행사 개요"], ["next_tasks", "다음 할 일"], ["notice_date", "공지 날짜", "date"],
+    ["audience", "공지 대상·채널"], ["registration_deadline", "신청 마감일", "date"],
+    ["registration", "신청 링크", "url"], ["preparation", "준비 업무"], ["runbook", "당일 진행"]
+  ],
+  "회의록": [
+    ["meeting_time", "회의 일시", "datetime-local"], ["location", "회의 장소"],
+    ["attendees", "참석자"], ["agenda", "안건과 논의"], ["decisions", "결정 사항"],
+    ["follow_up", "후속 업무 메모"], ["next_meeting", "다음 회의"]
+  ]
+};
+const allowedFile = /\.(jpe?g|png|webp|gif|heic|heif|bmp|tiff?|pdf|docx?|hwp|hwpx|xlsx?|csv)$/i;
+const bannerFile = /\.(jpe?g|png|webp|gif)$/i;
+const won = new Intl.NumberFormat("ko-KR");
+const todayInKorea = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
+function seasonalDecoration(mode) {
+  if (mode !== "auto") return mode;
+  const solarMonth = Number(todayInKorea().slice(5, 7));
+  if (solarMonth === 12) return "christmas";
+  const lunar = new Intl.DateTimeFormat("en-u-ca-chinese", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric" }).formatToParts(new Date());
+  const month = lunar.find((part) => part.type === "month")?.value;
+  const day = Number(lunar.find((part) => part.type === "day")?.value);
+  if (month === "8" && day >= 12 && day <= 18) return "chuseok";
+  if (solarMonth < 3) return "winter";
+  if (solarMonth < 6) return "spring";
+  if (solarMonth < 9) return "summer";
+  return "autumn";
+}
+const monthOf = (date) => date?.slice(0, 7);
+const monthDate = (month, date = 1) => new Date(month + "-" + String(date).padStart(2, "0") + "T00:00:00Z");
+const monthName = (month) => Number(month.slice(0, 4)) + "년 " + Number(month.slice(5)) + "월";
+const inMonth = (item, month) => monthOf(item.event_date) === month || monthOf(item.deadline) === month;
+const itemOrder = (a, b) => (a.event_date || a.deadline || "9999").localeCompare(b.event_date || b.deadline || "9999") || a.title.localeCompare(b.title, "ko");
+function node(tag, text = "") {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  return element;
+}
+function button(text, action) {
+  const element = node("button", text);
+  element.type = "button";
+  element.onclick = action;
+  return element;
+}
+function report(message) { byId("portal-status").textContent = message; }
+function editReport(message) { byId("editor-status").textContent = message; }
+
+export function setupPortal(db) {
+  let session = null;
+  let items = [];
+  let files = [];
+  let channel;
+  let design = baseDesign;
+  let admin = false;
+  let edit = null;
+  let refreshCount = 0;
+  let photoTask = 0;
+  let bannerObjectUrl;
+  let previewObjectUrl;
+  let previewCounter = 0;
+  let sourcePhotoPath;
+  const galleries = new Map();
+  const month = byId("month");
+  const year = byId("year");
+  const boardYear = byId("board-year");
+  const bucket = db.storage.from("youth-private");
+
+  function page(id) {
+    document.querySelectorAll("[data-view]").forEach((view) => { view.hidden = view.id !== id; });
+    if (id === "board") renderBoard();
+    document.querySelectorAll("[data-page]").forEach((tab) => {
+      tab.setAttribute("aria-pressed", String(tab.dataset.page === id));
+    });
+  }
+  document.querySelectorAll("[data-page]").forEach((tab) => { tab.onclick = () => page(tab.dataset.page); });
+  document.querySelectorAll("[data-new]").forEach((tab) => { tab.onclick = () => openItem({ kind: tab.dataset.new }); });
+
+  function itemCard(item, compact = false) {
+    const card = node("article");
+    card.className = "item";
+    const open = button(item.title, () => openItem(item));
+    open.className = "item-title";
+    card.append(open);
+    const notes = [
+      item.event_date && "행사 " + item.event_date,
+      item.deadline && "마감 " + item.deadline + " · " + daysLabel(item.deadline),
+      item.owner && "담당 " + item.owner,
+      item.done && "완료",
+      !compact && item.cost != null && "예상 비용 " + won.format(item.cost) + "원",
+      !compact && item.notes
+    ].filter(Boolean);
+    if (notes.length) card.append(node("p", notes.join(" · ")));
+    return card;
+  }
+
+  function listAt(target, rows, compact) {
+    const cards = [...rows].sort(itemOrder).map((item) => itemCard(item, compact));
+    target.replaceChildren(...(cards.length ? cards : [node("p", "등록된 항목이 없습니다.")]));
+  }
+  function renderMonth(rows) {
+    if (!month.value) return;
+    const date = monthDate(month.value);
+    const total = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+    const calendar = byId("calendar");
+    const cells = ["일", "월", "화", "수", "목", "금", "토"].map((day) => node("strong", day));
+    for (let i = 0; i < date.getUTCDay(); i++) cells.push(node("div"));
+    for (let day = 1; day <= total; day++) {
+      const cell = node("div");
+      cell.className = "calendar-day";
+      cell.append(node("span", String(day)));
+      for (const item of rows.filter((row) => row.event_date === month.value + "-" + String(day).padStart(2, "0"))) {
+        cell.append(button(item.title, () => openItem(item)));
+      }
+      cells.push(cell);
+    }
+    calendar.replaceChildren(...cells);
+    byId("month-caption").textContent = monthName(month.value) + " 일정";
+    listAt(byId("month-list"), rows.filter((item) => inMonth(item, month.value)));
+  }
+  function scheduled() { return items.filter((item) => item.kind !== "메모" && item.kind !== "게시글"); }
+  function renderHome() {
+    const rows = scheduled();
+    const today = todayInKorea();
+    const end = new Date(Date.parse(today) + 7 * 86400000).toISOString().slice(0, 10);
+    const dueInWeek = (date) => date && date >= today && date <= end;
+    listAt(byId("week-list"), rows.filter((item) => dueInWeek(item.event_date) || dueInWeek(item.deadline)), true);
+    listAt(byId("attention"), rows.filter((item) => !item.done && (!item.owner.trim() || (item.deadline && item.deadline < today))), true);
+    listAt(byId("undated"), rows.filter((item) => item.kind === "일반 업무" && !item.done && !item.deadline), true);
+    listAt(byId("events"), rows.filter((item) => item.kind === "주요 행사" && item.title !== "일본선교"), true);
+    listAt(byId("meeting-list"), rows.filter((item) => item.kind === "회의록"), true);
+    const memos = items.filter((item) => item.kind === "메모").map((item) => {
+      const row = node("article", item.title);
+      row.className = "item toolbar";
+      row.append(button("일반 업무로 전환", () => openItem({ ...item, kind: "일반 업무" })));
+      return row;
+    });
+    byId("memo-list").replaceChildren(...memos);
+    renderMonth(rows);
+    renderYear(rows);
+    showFiles(byId("archives"), null, byId("file-search").value);
+    if (!byId("board").hidden) renderBoard();
+  }
+  function renderBoard() {
+    if (!boardYear.validity.valid || !boardYear.value) return;
+    const list = byId("board-list");
+    for (const gallery of list.querySelectorAll("[data-post-photos]")) clearGallery(gallery);
+    list.dataset.layout = design.board_layout;
+    byId("board-title").textContent = design.board_title;
+    const posts = items.filter((item) => item.kind === "게시글" && item.details.board_year === boardYear.value)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    const cards = posts.map((post) => {
+      const card = node("article");
+      card.className = "blog-post";
+      card.append(node("h3", post.title));
+      if (post.owner) card.append(node("p", post.owner));
+      if (post.notes) {
+        const content = node("p", post.notes);
+        content.className = "post-content";
+        card.append(content);
+      }
+      if (files.some((file) => file.item_id === post.id)) {
+        const attachments = node("div");
+        attachments.dataset.postPhotos = "";
+        showFiles(attachments, post.id);
+        card.append(attachments);
+      }
+      card.append(button("게시글 열기·수정", () => openItem(post)));
+      return card;
+    });
+    list.replaceChildren(...(cards.length ? cards : [node("p", "이 연도에 등록된 게시글이 없습니다.")]));
+  }
+  boardYear.oninput = renderBoard;
+  byId("new-post").onclick = () => {
+    if (boardYear.reportValidity()) openItem({ kind: "게시글", details: { board_year: boardYear.value } });
+  };
+
+  function renderYear(rows) {
+    if (!year.validity.valid || !year.value) return;
+    const itemsByMonth = byId("year-list");
+    const expanded = new Set([...itemsByMonth.querySelectorAll("details[open]")].map((item) => item.dataset.month));
+    const sections = Array.from({ length: 12 }, (_, index) => {
+      const key = year.value + "-" + String(index + 1).padStart(2, "0");
+      const records = rows.filter((item) => inMonth(item, key));
+      const section = node("details");
+      section.dataset.month = key;
+      section.open = expanded.has(key);
+      section.append(node("summary", (index + 1) + "월 (" + records.length + ")"));
+      const list = node("div");
+      listAt(list, records, true);
+      section.append(list);
+      return section;
+    });
+    itemsByMonth.replaceChildren(...sections);
+  }
+  function moveMonth(offset) {
+    if (!month.value) month.value = monthOf(todayInKorea());
+    const date = monthDate(month.value);
+    date.setUTCMonth(date.getUTCMonth() + offset);
+    const next = date.toISOString().slice(0, 7);
+    if (/^[0-9]{4}-[0-9]{2}$/.test(next)) month.value = next;
+    renderMonth(scheduled());
+  }
+  byId("prior-month").onclick = () => moveMonth(-1);
+  byId("next-month").onclick = () => moveMonth(1);
+  month.onchange = () => renderMonth(scheduled());
+  year.oninput = () => renderYear(scheduled());
+  byId("meetings").onclick = () => { byId("meeting-list").hidden = !byId("meeting-list").hidden; };
+  byId("mission").onclick = () => {
+    const mission = items.find((item) => item.source_id === "notion:43769c7a9c0e81aaa653fe06e6d81b83")
+      || items.find((item) => item.kind === "주요 행사" && item.title === "일본선교");
+    if (mission) openItem(mission);
+    else report("아직 일본선교 행사가 등록되지 않았습니다.");
+  };
+
+  async function allRows(table) {
+    const rows = [];
+    const batchSize = 500;
+    const key = table === "officers" || table === "portal_admins" ? "user_id" : "id";
+    let cursor;
+    while (true) {
+      let request = db.from(table).select("*").order(key).limit(batchSize);
+      if (cursor) request = request.gt(key, cursor);
+      const { data, error } = await request;
+      if (error) return { error };
+      rows.push(...data);
+      if (data.length < batchSize) return { data: rows };
+      cursor = data.at(-1)[key];
+    }
+  }
+
+  async function refresh() {
+    if (!session) return;
+    const current = ++refreshCount;
+    const result = await Promise.all([
+      allRows("portal_items"),
+      allRows("portal_files"),
+      db.from("portal_design").select("*").eq("id", 1).maybeSingle()
+    ]);
+    if (current !== refreshCount || !session) return;
+    if (result.some((entry) => entry.error) || !result[2].data) {
+      report("공유 자료를 불러오지 못했습니다. 임원 권한과 연결 상태를 확인해 주세요.");
+      return;
+    }
+    items = result[0].data;
+    files = result[1].data.sort((a, b) => a.name.localeCompare(b.name, "ko"));
+    design = result[2].data;
+    renderHome();
+    if (editor.open && edit?.id) renderRelated();
+    void applyDesign();
+  }
+
+  function buildTemplate(details = {}) {
+    const fields = (templates[form.elements.kind.value] || []).map(([key, title, type]) => {
+      const label = node("label", title);
+      const input = node(type ? "input" : "textarea");
+      if (type) input.type = type;
+      if (key === "board_year") {
+        input.required = true;
+        input.min = 1900;
+        input.max = 9999;
+        input.step = 1;
+      }
+      input.name = "detail_" + key;
+      input.maxLength = 6000;
+      input.value = details[key] || "";
+      label.append(input);
+      return label;
+    });
+    byId("template-fields").replaceChildren(...fields);
+  }
+  function formDetails() {
+    return Object.fromEntries([...new FormData(form)]
+      .filter(([key]) => key.startsWith("detail_"))
+      .map(([key, value]) => [key.slice(7), value.trim()]));
+  }
+  form.elements.kind.onchange = () => buildTemplate({ ...(edit?.details || {}), ...formDetails() });
+  function openItem(item = {}, parent = null) {
+    edit = { ...item, parent_id: item.parent_id ?? parent };
+    form.reset();
+    editReport("");
+    const post = item.kind === "게시글";
+    form.dataset.mode = post ? "post" : "schedule";
+    byId("editor-heading").textContent = post ? (item.id ? "게시글 수정" : "새 게시글") : (item.id ? "기록 수정" : "새 " + item.kind);
+    byId("editor-owner-label").textContent = post ? "이름" : "담당자";
+    byId("editor-notes-label").textContent = post ? "내용" : "비고";
+    for (const field of ["title", "kind", "event_date", "deadline", "owner", "cost", "notes"]) {
+      form.elements[field].value = edit[field] ?? "";
+    }
+    form.elements.done.checked = Boolean(edit.done);
+    buildTemplate(edit.details);
+    renderRelated();
+    if (!editor.open) editor.showModal();
+  }
+  function renderRelated() {
+    const related = byId("related");
+    related.replaceChildren();
+    const item = edit?.id && items.find((row) => row.id === edit.id);
+    const container = byId("item-files");
+    const upload = byId("item-upload");
+    if (!item) {
+      container.replaceChildren();
+      upload.replaceChildren(node("p", "일정을 먼저 저장하면 첨부자료를 추가할 수 있습니다."));
+      return;
+    }
+    const parent = items.find((row) => row.id === item.parent_id);
+    if (parent) related.append(button("상위 기록 · " + parent.title, () => openItem(parent)));
+    if (item.kind === "회의록" || item.kind === "주요 행사") {
+      const meeting = item.kind === "회의록";
+      related.append(node("h3", meeting ? "후속 업무" : "준비 업무"));
+      const tasks = node("div");
+      listAt(tasks, items.filter((row) => row.parent_id === item.id), true);
+      related.append(tasks, button(meeting ? "후속 업무 등록" : "준비 업무 등록", () => openItem({ kind: "일반 업무" }, item.id)));
+    }
+    showFiles(container, item.id);
+    if (upload.dataset.item !== item.id || !upload.firstElementChild) {
+      upload.dataset.item = item.id;
+      attachmentForm(upload, item.id);
+    }
+  }
+  function closeEditor() { if (editor.open) editor.close(); }
+  byId("editor-close").onclick = closeEditor;
+  editor.addEventListener("close", () => {
+    edit = null;
+    form.reset();
+    byId("template-fields").replaceChildren();
+    byId("related").replaceChildren();
+    clearGallery(byId("item-files"));
+    byId("item-files").replaceChildren();
+    byId("item-upload").replaceChildren();
+    editReport("");
+  });
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    if (!session || !edit) return;
+    const editTarget = edit;
+    const loggedIn = session;
+    const values = Object.fromEntries(new FormData(form));
+    const payload = {
+      title: values.title.trim(), kind: values.kind, event_date: values.event_date || null,
+      deadline: values.deadline || null, owner: values.owner.trim(), notes: values.notes.trim(),
+      cost: values.cost === "" ? null : Number(values.cost), done: form.elements.done.checked,
+      details: formDetails(), parent_id: editTarget.parent_id
+    };
+    const table = db.from("portal_items");
+    event.submitter.disabled = true;
+    try {
+      const write = editTarget.id
+        ? table.update(payload).eq("id", editTarget.id).eq("version", editTarget.version)
+        : table.insert(payload);
+      const { data, error } = await write.select().maybeSingle();
+      if (loggedIn !== session || edit !== editTarget) return;
+      if (error) { editReport("저장하지 못했습니다. 입력값과 임원 권한을 확인해 주세요."); return; }
+      if (!data) { editReport("다른 임원이 먼저 수정했습니다. 입력 내용은 이 창에 남아 있습니다."); return; }
+      items = [...items.filter((item) => item.id !== data.id), data];
+      if (data.parent_id && items.some((item) => item.id === data.parent_id)) {
+        openItem(items.find((item) => item.id === data.parent_id));
+      } else {
+        openItem(data);
+      }
+      editReport("저장했습니다.");
+      await refresh();
+    } finally {
+      event.submitter.disabled = false;
+    }
+  };
+  byId("memo-form").onsubmit = async (event) => {
+    event.preventDefault();
+    const input = event.target.elements.title;
+    const title = input.value.trim();
+    if (!session || !title) return;
+    event.submitter.disabled = true;
+    try {
+      const { error } = await db.from("portal_items").insert({ kind: "메모", title });
+      if (error) { report("메모를 저장하지 못했습니다."); return; }
+      input.value = "";
+      await refresh();
+    } finally {
+      event.submitter.disabled = false;
+    }
+  };
+
+  function webLink(value) {
+    try {
+      const url = new URL(value);
+      return ["https:", "http:"].includes(url.protocol) ? url.href : null;
+    } catch {
+      return null;
+    }
+  }
+  function clearGallery(container) {
+    const gallery = galleries.get(container);
+    if (!gallery) return;
+    gallery.observer.disconnect();
+    for (const url of gallery.urls) URL.revokeObjectURL(url);
+    galleries.delete(container);
+  }
+  function showFiles(container, itemId, search = "") {
+    clearGallery(container);
+    const gallery = {
+      urls: new Set(),
+      observer: new IntersectionObserver((entries, observer) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const image = entry.target;
+          observer.unobserve(image);
+          void bucket.download(image.dataset.path).then(({ data, error }) => {
+            if (error || !data || !session || galleries.get(container) !== gallery) return;
+            const url = URL.createObjectURL(data);
+            gallery.urls.add(url);
+            image.src = url;
+            image.hidden = false;
+          });
+        }
+      }, { rootMargin: "120px" })
+    };
+    galleries.set(container, gallery);
+    const rows = files.filter((file) => file.item_id === itemId && file.name.toLowerCase().includes(search.trim().toLowerCase()));
+    const entries = rows.map((file) => {
+      const row = node("li");
+      if (file.path) {
+        if (bannerFile.test(file.name)) {
+          const image = node("img");
+          image.alt = file.name;
+          image.dataset.path = file.path;
+          image.className = "gallery-photo";
+          row.append(image);
+          gallery.observer.observe(image);
+        }
+        row.append(button(file.name, async () => {
+          const active = session;
+          const { data, error } = await bucket.download(file.path);
+          if (active !== session || !session) return;
+          if (error) { (itemId ? editReport : report)("파일을 열 수 없습니다. 권한과 연결을 확인해 주세요."); return; }
+          const url = URL.createObjectURL(data);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = file.name;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 60000);
+        }));
+      } else if (webLink(file.link)) {
+        const link = node("a", file.name);
+        link.href = webLink(file.link);
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        row.append(link);
+      }
+      return row;
+    });
+    const list = node("ul");
+    list.className = "attachments";
+    list.append(...entries);
+    container.replaceChildren(node(itemId ? "h3" : "p", itemId ? "첨부자료" : rows.length + "개 자료"), list);
+  }
+  async function uploadFile(file, folder) {
+    const extension = file.name.split(".").pop().toLowerCase();
+    const path = folder + "/" + crypto.randomUUID() + "." + extension;
+    const { error } = await bucket.upload(path, file, { contentType: file.type || "application/octet-stream" });
+    if (error) throw error;
+    return path;
+  }
+  function attachmentForm(container, itemId) {
+    const attach = node("form");
+    attach.innerHTML = '<label>파일<input name="file" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.gif,.heic,.heif,.bmp,.tif,.tiff,.pdf,.doc,.docx,.hwp,.hwpx,.xls,.xlsx,.csv"></label><label>공유 링크<input name="link" type="url" placeholder="https://"></label><label>링크 표시 이름<input name="label" maxlength="255"></label><button>첨부 추가</button>';
+    container.replaceChildren(attach);
+    attach.onsubmit = async (event) => {
+      event.preventDefault();
+      if (!session) return;
+      const message = itemId ? editReport : report;
+      const additions = [...attach.elements.file.files];
+      const rawLink = attach.elements.link.value.trim();
+      const link = rawLink && webLink(rawLink);
+      if (rawLink && !link) { message("공유 링크는 http 또는 https 주소로 입력해 주세요."); return; }
+      if (!additions.length && !link) { message("파일이나 공유 링크를 선택해 주세요."); return; }
+      const invalid = additions.find((file) => !allowedFile.test(file.name) || file.size > 20 * 1024 * 1024 || file.name.length > 255);
+      if (invalid) { message("확장자와 용량을 확인해 주세요. 파일당 최대 20MB입니다."); return; }
+      const rows = [];
+      const paths = [];
+      event.submitter.disabled = true;
+      try {
+        for (const file of additions) {
+          const path = await uploadFile(file, "files");
+          paths.push(path);
+          rows.push({ item_id: itemId, name: file.name, path });
+        }
+        if (link) rows.push({ item_id: itemId, name: attach.elements.label.value.trim() || new URL(link).hostname, link });
+        const { error } = await db.from("portal_files").insert(rows.map((row) => ({ path: null, link: null, ...row })));
+        if (error) throw error;
+        attach.reset();
+        message("첨부자료를 저장했습니다.");
+        await refresh();
+      } catch {
+        if (paths.length) await bucket.remove(paths);
+        message("첨부하지 못했습니다. 파일 형식과 연결을 확인해 주세요.");
+      } finally {
+        event.submitter.disabled = false;
+      }
+    };
+  }
+  byId("file-search").oninput = (event) => showFiles(byId("archives"), null, event.target.value);
+
+  function themeValues() {
+    const fields = themeForm.elements;
+    return {
+      title: fields.title.value.trim(), intro: fields.intro.value.trim(),
+      background: fields.background.value, accent: fields.accent.value,
+      board_title: fields.board_title.value.trim(), board_layout: fields.board_layout.value,
+      season: fields.season.value, weather: fields.weather.value,
+      mode: fields.mode.value, banner_path: fields.mode.value === "photo" ? sourcePhotoPath : null
+    };
+  }
+  function setBanner(element, values, photo) {
+    element.dataset.mode = values.mode;
+    const season = session ? seasonalDecoration(values.season) : "none";
+    if (element.dataset.season !== season) {
+      element.dataset.season = season;
+      element.querySelector(".seasonal-decoration")?.remove();
+      if (season !== "none") {
+        const decoration = node("div");
+        decoration.setAttribute("aria-hidden", "true");
+        decoration.className = "seasonal-decoration";
+        if (season === "christmas") decoration.textContent = "🎄";
+        else if (season === "chuseok") decoration.append(node("i"), node("i"), node("i"));
+        else decoration.textContent = { spring: "🌸", summer: "🌿", autumn: "🍁", winter: "❄" }[season] || "";
+        element.append(decoration);
+      }
+    }
+    const weather = session ? values.weather : "none";
+    if (element.dataset.weather !== weather) {
+      element.dataset.weather = weather;
+      element.querySelector(".weather-decoration")?.remove();
+      if (weather !== "none") {
+        const layer = node("div");
+        layer.className = "weather-decoration";
+        layer.setAttribute("aria-hidden", "true");
+        if (weather === "sunny" || weather === "cloudy") {
+          layer.textContent = weather === "sunny" ? "☀" : "☁";
+        } else {
+          for (let i = 0; i < 8; i++) {
+            const particle = node("span", weather === "snow" ? "❄" : "");
+            particle.style.setProperty("--index", String(i));
+            layer.append(particle);
+          }
+        }
+        element.append(layer);
+      }
+    }
+    element.style.setProperty("--banner-accent", values.accent);
+    element.style.backgroundImage = photo && values.mode === "photo"
+      ? "linear-gradient(90deg, #10231dd9, #10231d7a), url(" + JSON.stringify(photo) + ")" : "";
+    element.querySelector("h1, h3").textContent = values.title;
+    element.querySelector("p").textContent = values.intro;
+  }
+  async function applyDesign() {
+    const values = design;
+    const request = ++photoTask;
+    let photo;
+    if (session && values.mode === "photo" && values.banner_path) {
+      const { data } = await bucket.download(values.banner_path);
+      if (request !== photoTask || !session) return;
+      if (data) photo = URL.createObjectURL(data);
+    }
+    if (bannerObjectUrl) URL.revokeObjectURL(bannerObjectUrl);
+    bannerObjectUrl = photo;
+    document.documentElement.style.setProperty("--page", values.background);
+    document.documentElement.style.setProperty("--accent", values.accent);
+    const [red, green, blue] = values.accent.slice(1).match(/../g).map((hex) => {
+      const component = parseInt(hex, 16) / 255;
+      return component <= 0.04045 ? component / 12.92 : ((component + 0.055) / 1.055) ** 2.4;
+    });
+    document.documentElement.style.setProperty("--accent-ink",
+      red * 0.2126 + green * 0.7152 + blue * 0.0722 > 0.179 ? "#000" : "#fff");
+    document.title = values.title;
+    byId("board-title").textContent = values.board_title;
+    setBanner(byId("banner"), values, photo);
+  }
+  async function preview() {
+    const values = themeValues();
+    const image = themeForm.elements.photo.files[0];
+    const request = ++previewCounter;
+    let photo;
+    if (values.mode === "photo" && image && bannerFile.test(image.name)) {
+      photo = URL.createObjectURL(image);
+    } else if (values.mode === "photo" && values.banner_path) {
+      const { data } = await bucket.download(values.banner_path);
+      if (request !== previewCounter || !session) return;
+      if (data) photo = URL.createObjectURL(data);
+    }
+    if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+    previewObjectUrl = photo;
+    setBanner(byId("theme-preview"), values, photo);
+    byId("theme-preview").style.outlineColor = values.background;
+  }
+  function fillTheme(values) {
+    themeForm.reset();
+    sourcePhotoPath = values.banner_path;
+    for (const key of ["title", "intro", "background", "accent", "mode", "board_title", "board_layout", "season", "weather"]) themeForm.elements[key].value = values[key];
+    void preview();
+  }
+  themeForm.oninput = () => void preview();
+  themeForm.elements.photo.onchange = () => {
+    if (themeForm.elements.photo.files.length) themeForm.elements.mode.value = "photo";
+    void preview();
+  };
+  byId("theme-reset").onclick = () => {
+    fillTheme(baseDesign);
+    report("기본 디자인을 미리 보고 있습니다. 적용하려면 저장하세요.");
+  };
+  async function members() {
+    const active = session;
+    const { data, error } = await db.from("officers").select("user_id").order("user_id");
+    if (!admin || !session || session !== active) return;
+    const root = byId("members");
+    if (error) { root.textContent = "임원 목록을 불러오지 못했습니다."; return; }
+    const list = data.map(({ user_id }) => {
+      const row = node("p", user_id);
+      if (user_id === session) row.append(document.createTextNode(" (현재 계정)"));
+      else row.append(button("권한 회수", async () => {
+        if (!confirm("이 계정의 임원 권한을 회수할까요?")) return;
+        const result = await db.from("officers").delete().eq("user_id", user_id).select("user_id").maybeSingle();
+        report(result.error || !result.data ? "권한을 회수하지 못했습니다." : "임원 권한을 회수했습니다.");
+        await members();
+      }));
+      return row;
+    });
+    root.replaceChildren(...list);
+  }
+  byId("member-form").onsubmit = async (event) => {
+    event.preventDefault();
+    if (!session || !admin) return;
+    const input = event.target.elements.uid;
+    event.submitter.disabled = true;
+    try {
+      const { error } = await db.from("officers").insert({ user_id: input.value.trim() });
+      if (error) { report("권한을 부여하지 못했습니다. 사용자 UID 또는 기존 등록 여부를 확인해 주세요."); return; }
+      input.value = "";
+      report("임원 권한을 부여했습니다.");
+      await members();
+    } finally {
+      event.submitter.disabled = false;
+    }
+  };
+  themeForm.onsubmit = async (event) => {
+    event.preventDefault();
+    if (!session || !admin) return;
+    const values = themeValues();
+    const image = themeForm.elements.photo.files[0];
+    const active = session;
+    let uploaded;
+    event.submitter.disabled = true;
+    try {
+      if (values.mode === "photo" && image) {
+        if (!bannerFile.test(image.name) || image.size > 20 * 1024 * 1024) throw new Error("unsupported image");
+        uploaded = await uploadFile(image, "banners");
+        values.banner_path = uploaded;
+      }
+      if (values.mode === "photo" && !values.banner_path) throw new Error("missing photo");
+      const { data, error } = await db.from("portal_design").update(values).eq("id", 1).select().maybeSingle();
+      if (error || !data) throw new Error("could not update");
+      if (active !== session) return;
+      design = data;
+      fillTheme(design);
+      report("화면 꾸미기를 저장했습니다.");
+      await applyDesign();
+    } catch {
+      if (uploaded) await bucket.remove([uploaded]);
+      report("꾸미기를 저장하지 못했습니다. 사진 형식과 관리자 권한을 확인해 주세요.");
+    } finally {
+      event.submitter.disabled = false;
+    }
+  };
+
+  byId("download-backup").onclick = async (event) => {
+    if (!admin || !session) return;
+    const active = session;
+    const trigger = event.currentTarget;
+    trigger.disabled = true;
+    const reportBackup = (value) => { if (session === active) report(value); };
+    const tables = ["portal_items", "portal_files", "portal_design", "care_records", "officers"];
+    try {
+      reportBackup("운영 데이터를 백업하고 있습니다.");
+      const checked = await db.from("portal_admins").select("user_id").eq("user_id", active).maybeSingle();
+      if (!checked.data) throw new Error("admin required");
+      const results = await Promise.all(tables.map(allRows));
+      if (results.some((result) => result.error)) throw new Error("database read failed");
+      const data = Object.fromEntries(tables.map((name, index) => [name, results[index].data]));
+      const { zip, strToU8 } = await import("https://cdn.jsdelivr.net/npm/fflate@0.8.2/+esm");
+      const archive = {
+        "data.json": strToU8(JSON.stringify({ schemaVersion: 1, exportedAt: new Date().toISOString(), tables: data }, null, 2))
+      };
+      const paths = new Set(data.portal_files.map((file) => file.path).filter(Boolean));
+      for (const row of data.portal_design) if (row.banner_path) paths.add(row.banner_path);
+      let completed = 0;
+      let bytes = archive["data.json"].byteLength;
+      for (const path of paths) {
+        if (!session || session !== active) return;
+        if (!/^(files|banners)\/[a-f0-9-]+\.[a-z0-9]+$/i.test(path)) throw new Error("invalid object path");
+        reportBackup("비공개 파일 백업 " + (completed + 1) + " / " + paths.size);
+        const result = await bucket.download(path);
+        if (result.error) throw new Error("file read failed");
+        bytes += result.data.size;
+        if (bytes > 128 * 1024 * 1024) {
+          reportBackup("브라우저 백업 한도인 128MB를 초과했습니다. Supabase에서 DB와 Storage를 각각 내보내 주세요.");
+          return;
+        }
+        archive["storage/" + path] = new Uint8Array(await result.data.arrayBuffer());
+        completed++;
+      }
+      const contents = await new Promise((resolve, reject) => {
+        zip(archive, { level: 0 }, (error, output) => error ? reject(error) : resolve(output));
+      });
+      if (!session || session !== active) return;
+      const url = URL.createObjectURL(new Blob([contents], { type: "application/zip" }));
+      const download = node("a");
+      download.href = url;
+      download.download = "seongdo-youth-" + todayInKorea() + ".zip";
+      download.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      reportBackup("백업 ZIP을 내려받았습니다.");
+    } catch {
+      reportBackup("백업에 실패했습니다. 관리자 권한과 네트워크를 확인해 주세요.");
+    } finally {
+      trigger.disabled = false;
+    }
+  };
+
+  attachmentForm(byId("archive-add"), null);
+  month.value = monthOf(todayInKorea());
+  if (Number(month.value.slice(0, 4)) < 2027) month.value = "2027-01";
+  return {
+    async open(user) {
+      session = user.id;
+      page("home");
+      const active = session;
+      const { data } = await db.from("portal_admins").select("user_id").eq("user_id", user.id).maybeSingle();
+      if (session !== active) return;
+      admin = Boolean(data);
+      byId("admin-settings").hidden = !admin;
+      channel = db.channel("youth-portal");
+      for (const table of ["portal_items", "portal_files", "portal_design"]) {
+        channel.on("postgres_changes", { event: "*", schema: "public", table }, refresh);
+      }
+      channel.subscribe((state) => {
+        if (session !== active) return;
+        if (state === "SUBSCRIBED") void refresh();
+        if (state === "CHANNEL_ERROR" || state === "TIMED_OUT") report("실시간 연결이 불안정합니다.");
+      });
+      await refresh();
+      if (admin && session === active) {
+        fillTheme(design);
+        await members();
+      }
+    },
+    close() {
+      session = null;
+      admin = false;
+      refreshCount++;
+      previewCounter++;
+      if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+      previewObjectUrl = null;
+      sourcePhotoPath = null;
+      themeForm.reset();
+      setBanner(byId("theme-preview"), baseDesign);
+      byId("admin-settings").hidden = true;
+      byId("members").replaceChildren();
+      byId("member-form").reset();
+      byId("archive-add").querySelector("form").reset();
+      byId("memo-form").reset();
+      byId("file-search").value = "";
+      byId("meeting-list").hidden = true;
+      for (const container of galleries.keys()) clearGallery(container);
+      byId("board-list").replaceChildren();
+      items = [];
+      files = [];
+      design = baseDesign;
+      report("");
+      closeEditor();
+      renderHome();
+      void applyDesign();
+      if (channel) void db.removeChannel(channel);
+      channel = null;
+    },
+    refresh
+  };
+}

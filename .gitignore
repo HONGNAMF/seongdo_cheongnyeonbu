@@ -4,3 +4,11 @@ node_modules/
 *.xlsx
 *.csv
 *.pem
+*.xls
+*.pdf
+*.doc
+*.docx
+*.hwp
+*.hwpx
+*.zip
+*.dump

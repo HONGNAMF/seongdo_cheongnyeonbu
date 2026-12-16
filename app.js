@@ -1,6 +1,7 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/+esm";
 import { url, publishableKey } from "./config.js";
 import { daysLabel } from "./dates.js";
+import { setupPortal } from "./portal.js";
 
 const byId = (id) => document.getElementById(id);
 const status = byId("status");
@@ -23,6 +24,7 @@ if (!url || !publishableKey) {
 }
 
 function start(db) {
+  const portal = setupPortal(db);
   let refreshNumber = 0;
   function resetForm() {
     editing = null;
@@ -66,6 +68,7 @@ function start(db) {
   async function closeWorkspace() {
     generation++;
     activeUser = null;
+    portal.close();
     workspace.hidden = true;
     login.hidden = false;
     records.replaceChildren();
@@ -98,6 +101,7 @@ function start(db) {
       login.hidden = true;
       workspace.hidden = false;
       report("공유 목록에 연결 중입니다.");
+      void portal.open(activeUser);
       channel = db.channel("care-records").on("postgres_changes", {
         event: "*", schema: "public", table: "care_records"
       }, refresh).subscribe((connection) => {
@@ -156,6 +160,20 @@ function start(db) {
     password.reset();
     report("비밀번호를 변경했습니다.");
   };
+  window.addEventListener("focus", async () => {
+    const user = activeUser;
+    if (!user) return;
+    const membership = await db.from("officers").select("user_id").eq("user_id", user.id).maybeSingle();
+    if (activeUser !== user || membership.error) return;
+    if (!membership.data) {
+      await closeWorkspace();
+      await db.auth.signOut({ scope: "local" });
+      report("이 계정의 임원 권한이 회수되었습니다.");
+      return;
+    }
+    void refresh();
+    void portal.refresh();
+  });
   db.auth.onAuthStateChange((event) => {
     if (event === "SIGNED_OUT" && activeUser) queueMicrotask(() => void closeWorkspace());
   });
