@@ -54,6 +54,14 @@ const templates = {
     ["follow_up", "후속 업무 메모"], ["next_meeting", "다음 회의"]
   ]
 };
+const eventDetails = [
+  ["다음 할 일", [["next_tasks", "다음 할 일"]]],
+  ["공지와 신청", [
+    ["notice_date", "공지 날짜", "date"], ["audience", "공지 대상·채널"],
+    ["registration_deadline", "신청 마감일", "date"], ["registration", "신청 링크", "url"]
+  ]],
+  ["준비와 진행", [["preparation", "준비 업무"], ["runbook", "당일 진행"]]]
+];
 const allowedFile = /\.(jpe?g|png|webp|gif|heic|heif|bmp|tiff?|pdf|docx?|hwp|hwpx|xlsx?|csv)$/i;
 const bannerFile = /\.(jpe?g|png|webp|gif)$/i;
 const won = new Intl.NumberFormat("ko-KR");
@@ -111,6 +119,10 @@ export function setupPortal(db) {
   const year = byId("year");
   const boardYear = byId("board-year");
   const bucket = db.storage.from("youth-private");
+  const eventPanel = node("details");
+  eventPanel.className = "item";
+  eventPanel.hidden = true;
+  form.after(eventPanel);
 
   function page(id, menuId = null) {
     activeMenu = id === "board" ? menuId : null;
@@ -357,6 +369,61 @@ export function setupPortal(db) {
       .map(([key, value]) => [key.slice(7), value.trim()]));
   }
   form.elements.kind.onchange = () => buildTemplate({ ...(edit?.details || {}), ...formDetails() });
+  function renderEventDetails(item) {
+    const show = Boolean(item.id && item.kind === "주요 행사");
+    const expanded = show && eventPanel.dataset.item === item.id && eventPanel.open;
+    eventPanel.replaceChildren();
+    eventPanel.hidden = !show;
+    eventPanel.open = expanded;
+    eventPanel.dataset.item = show ? item.id : "";
+    if (!show) return;
+    const detailsForm = node("form");
+    const saved = node("p");
+    saved.setAttribute("role", "status");
+    for (const [caption, fields] of eventDetails) {
+      const group = node("fieldset");
+      group.append(node("legend", caption));
+      for (const [key, title, type] of fields) {
+        const label = node("label", title);
+        const input = node(type ? "input" : "textarea");
+        if (type) input.type = type;
+        input.name = key;
+        input.maxLength = 6000;
+        input.value = item.details?.[key] || "";
+        label.append(input);
+        group.append(label);
+      }
+      detailsForm.append(group);
+    }
+    const submit = node("button", "상세 내용 저장");
+    submit.type = "submit";
+    detailsForm.append(submit, saved);
+    eventPanel.append(node("summary", "상세 내용"), detailsForm);
+    detailsForm.onsubmit = async (event) => {
+      event.preventDefault();
+      const target = edit;
+      if (!session || target?.id !== item.id) return;
+      const updates = Object.fromEntries([...new FormData(detailsForm)].map(([key, value]) => [key, value.trim()]));
+      submit.disabled = true;
+      try {
+        const { data, error } = await db.from("portal_items")
+          .update({ details: { ...target.details, ...updates } })
+          .eq("id", target.id).eq("version", target.version).select().maybeSingle();
+        if (edit !== target) return;
+        if (error || !data) {
+          saved.textContent = error ? "상세 내용을 저장하지 못했습니다." : "다른 사람이 먼저 수정했습니다. 상세 내용을 다시 열어 주세요.";
+          return;
+        }
+        items = items.map((row) => row.id === data.id ? data : row);
+        target.version = data.version;
+        target.details = data.details;
+        saved.textContent = "상세 내용을 저장했습니다.";
+        await refresh();
+      } finally {
+        submit.disabled = false;
+      }
+    };
+  }
   function openItem(item = {}, parent = null) {
     edit = { ...item, parent_id: item.parent_id ?? parent };
     form.reset();
@@ -375,6 +442,7 @@ export function setupPortal(db) {
     }
     form.elements.done.checked = Boolean(edit.done);
     buildTemplate(edit.details);
+    renderEventDetails(edit);
     renderRelated();
     if (!editor.open) editor.showModal();
   }
@@ -545,6 +613,7 @@ export function setupPortal(db) {
   editor.addEventListener("close", () => {
     edit = null;
     form.reset();
+    renderEventDetails({});
     byId("template-fields").replaceChildren();
     byId("related").replaceChildren();
     clearGallery(byId("item-files"));
