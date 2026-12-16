@@ -9,6 +9,7 @@ const baseDesign = {
   background: "#f8f5ec", accent: "#245541", mode: "default", banner_path: null,
   board_title: "청년부 이야기", board_layout: "blog", season: "auto", weather: "none"
 };
+const japanMissionSource = "notion:43769c7a9c0e81aaa653fe06e6d81b83";
 const templates = {
   "게시글": [["board_year", "게시 연도", "number"]],
   "주요 행사": [
@@ -237,7 +238,7 @@ export function setupPortal(db) {
   year.oninput = () => renderYear(scheduled());
   byId("meetings").onclick = () => { byId("meeting-list").hidden = !byId("meeting-list").hidden; };
   byId("mission").onclick = () => {
-    const mission = items.find((item) => item.source_id === "notion:43769c7a9c0e81aaa653fe06e6d81b83")
+    const mission = items.find((item) => item.source_id === japanMissionSource)
       || items.find((item) => item.kind === "주요 행사" && item.title === "일본선교");
     if (mission) openItem(mission);
     else report("아직 일본선교 행사가 등록되지 않았습니다.");
@@ -281,7 +282,8 @@ export function setupPortal(db) {
   }
 
   function buildTemplate(details = {}) {
-    const fields = (templates[form.elements.kind.value] || []).map(([key, title, type]) => {
+    const template = edit?.source_id === japanMissionSource ? [] : templates[form.elements.kind.value] || [];
+    const fields = template.map(([key, title, type]) => {
       const label = node("label", title);
       const input = node(type ? "input" : "textarea");
       if (type) input.type = type;
@@ -310,6 +312,10 @@ export function setupPortal(db) {
     form.reset();
     editReport("");
     const post = item.kind === "게시글";
+    const mission = item.source_id === japanMissionSource;
+    for (const name of ["cost", "done", "notes"]) {
+      form.elements[name].closest("label").hidden = mission;
+    }
     form.dataset.mode = post ? "post" : "schedule";
     byId("editor-heading").textContent = post ? (item.id ? "게시글 수정" : "새 게시글") : (item.id ? "기록 수정" : "새 " + item.kind);
     byId("editor-owner-label").textContent = post ? "이름" : "담당자";
@@ -341,7 +347,7 @@ export function setupPortal(db) {
       const tasks = node("div");
       listAt(tasks, items.filter((row) => row.parent_id === item.id), true);
       related.append(tasks, button(meeting ? "후속 업무 등록" : "준비 업무 등록", () => openItem({ kind: "일반 업무" }, item.id)));
-      if (item.source_id === "notion:43769c7a9c0e81aaa653fe06e6d81b83") {
+      if (item.source_id === japanMissionSource) {
         const groups = {
           "참가·공지": {
             "모집·신청": ["참가 신청 공지 및 신청서 준비", "참가 인원 확정"],
@@ -419,6 +425,9 @@ export function setupPortal(db) {
       cost: values.cost === "" ? null : Number(values.cost), done: form.elements.done.checked,
       details: formDetails(), parent_id: editTarget.parent_id
     };
+    if (editTarget.source_id === japanMissionSource) {
+      for (const name of ["cost", "done", "notes", "details"]) delete payload[name];
+    }
     const table = db.from("portal_items");
     event.submitter.disabled = true;
     try {
