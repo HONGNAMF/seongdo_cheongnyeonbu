@@ -218,9 +218,7 @@ export function setupPortal(db) {
     listAt(byId("week-list"), rows.filter((item) => dueInWeek(item.event_date) || dueInWeek(item.deadline)), true);
     listAt(byId("attention"), rows.filter((item) => !item.done && (!item.owner.trim() || (item.deadline && item.deadline < today))), true);
     listAt(byId("undated"), rows.filter((item) => item.kind === "일반 업무" && !item.done && !item.deadline), true);
-    listAt(byId("events"), rows.filter((item) => item.kind === "주요 행사" && item.title !== "일본선교"), true);
-    const mission = rows.find((item) => item.source_id === japanMissionSource);
-    applyEventColor(byId("mission"), mission?.event_color, mission?.event_text_color, mission?.event_opacity);
+    listAt(byId("events"), rows.filter((item) => item.kind === "주요 행사"), true);
     listAt(byId("meeting-list"), rows.filter((item) => item.kind === "회의록"), true);
     const memos = items.filter((item) => item.kind === "메모").map((item) => {
       const row = node("article", item.title);
@@ -325,20 +323,15 @@ export function setupPortal(db) {
   byId("next-month").onclick = () => moveMonth(1);
   month.onchange = () => renderMonth(scheduled());
   year.oninput = () => renderYear(scheduled());
-  byId("mission").onclick = () => {
-    const mission = items.find((item) => item.source_id === japanMissionSource)
-      || items.find((item) => item.kind === "주요 행사" && item.title === "일본선교");
-    if (mission) openItem(mission);
-    else report("아직 일본선교 행사가 등록되지 않았습니다.");
-  };
 
-  async function allRows(table) {
+  async function allRows(table, { activeOnly = false } = {}) {
     const rows = [];
     const batchSize = 500;
     const key = table === "officers" || table === "portal_admins" ? "user_id" : "id";
     let cursor;
     while (true) {
       let request = db.from(table).select("*").order(key).limit(batchSize);
+      if (activeOnly) request = request.is("archived_at", null);
       if (cursor) request = request.gt(key, cursor);
       const { data, error } = await request;
       if (error) return { error };
@@ -352,7 +345,7 @@ export function setupPortal(db) {
     if (!session) return;
     const current = ++refreshCount;
     const result = await Promise.all([
-      allRows("portal_items"),
+      allRows("portal_items", { activeOnly: true }),
       allRows("portal_files"),
       db.from("portal_design").select("*").eq("id", 1).maybeSingle()
     ]);
@@ -1154,7 +1147,7 @@ export function setupPortal(db) {
       reportBackup("운영 데이터를 백업하고 있습니다.");
       const checked = await db.from("portal_admins").select("user_id").eq("user_id", active).maybeSingle();
       if (!checked.data) throw new Error("admin required");
-      const results = await Promise.all(tables.map(allRows));
+      const results = await Promise.all(tables.map((table) => allRows(table)));
       if (results.some((result) => result.error)) throw new Error("database read failed");
       const data = Object.fromEntries(tables.map((name, index) => [name, results[index].data]));
       const { zip, strToU8 } = await import("https://cdn.jsdelivr.net/npm/fflate@0.8.2/+esm");

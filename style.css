@@ -128,3 +128,6 @@ html[data-site-text] :is(.item.event-colored, .item.event-colored .item-title) {
 html[data-site-text] :is(input, textarea)::placeholder { color: inherit; opacity: .7; }
 
 .item.event-text-colored .item-title, html[data-site-text] :is(#workspace, #editor) .item.event-text-colored .item-title { color: var(--event-text-color); }
+
+#events { display: grid; align-items: stretch; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 10px; margin-top: 12px; }
+#events > .item { margin: 0; }
