@@ -369,13 +369,13 @@ export function setupPortal(db) {
       .map(([key, value]) => [key.slice(7), value.trim()]));
   }
   form.elements.kind.onchange = () => buildTemplate({ ...(edit?.details || {}), ...formDetails() });
-  function isJapanTask(item) {
-    return item.kind === "일반 업무" && items.some((parent) => parent.id === item.parent_id && parent.source_id === japanMissionSource);
+  function isEventTask(item) {
+    return item.kind === "일반 업무" && items.some((parent) => parent.id === item.parent_id && parent.kind === "주요 행사");
   }
   function renderEventDetails(item) {
-    const missionTask = isJapanTask(item);
-    const show = Boolean(item.id && (item.kind === "주요 행사" || missionTask));
-    const expanded = show && (eventPanel.dataset.item === item.id ? eventPanel.open : missionTask);
+    const eventTask = isEventTask(item);
+    const show = Boolean(item.id && (item.kind === "주요 행사" || eventTask));
+    const expanded = show && (eventPanel.dataset.item === item.id ? eventPanel.open : eventTask);
     eventPanel.replaceChildren();
     eventPanel.hidden = !show;
     eventPanel.open = expanded;
@@ -438,7 +438,7 @@ export function setupPortal(db) {
       form.elements[name].closest("label").hidden = mission;
     }
     form.dataset.mode = post ? "post" : "schedule";
-    byId("editor-heading").textContent = (mission || (item.id && isJapanTask(item))) ? item.title : post ? (item.id ? "게시글 수정" : "새 게시글") : (item.id ? "기록 수정" : "새 " + item.kind);
+    byId("editor-heading").textContent = (mission || (item.id && isEventTask(item))) ? item.title : post ? (item.id ? "게시글 수정" : "새 게시글") : (item.id ? "기록 수정" : "새 " + item.kind);
     byId("editor-owner-label").textContent = post ? "이름" : "담당자";
     byId("editor-notes-label").textContent = post ? "내용" : "비고";
     for (const field of ["title", "kind", "event_date", "deadline", "owner", "cost", "notes"]) {
@@ -502,7 +502,7 @@ export function setupPortal(db) {
       related.append(node("h3", meeting ? "후속 업무" : "준비 업무"));
       const tasks = node("div");
       const children = items.filter((row) => row.parent_id === item.id);
-      if (item.source_id === japanMissionSource) {
+      if (item.kind === "주요 행사") {
         const checklist = [...children].sort(itemOrder).map((task) => {
           const row = node("div");
           row.className = "item toolbar";
@@ -542,8 +542,8 @@ export function setupPortal(db) {
         listAt(tasks, children, true);
       }
       related.append(tasks, button(meeting ? "후속 업무 등록" : "준비 업무 등록", () => openItem({ kind: "일반 업무" }, item.id)));
-      if (item.source_id === japanMissionSource) {
-        const defaultGroups = {
+      if (item.kind === "주요 행사") {
+        const defaultGroups = item.source_id === japanMissionSource ? {
           "참가·공지": {
             "모집·신청": ["참가 신청 공지 및 신청서 준비", "참가 인원 확정"],
             "사전 안내": ["출국 전 오리엔테이션 준비", "일본 선교 기도편지"]
@@ -560,7 +560,7 @@ export function setupPortal(db) {
             "예산·결제": ["선교 예산 및 참가비 정리", "결제 일정과 증빙 확인"],
             "사후 정리": ["귀국 후 정산과 회고 준비"]
           }
-        };
+        } : {};
         const stored = item.details.mission_categories;
         const groups = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : defaultGroups;
         const existing = items.filter((row) => row.parent_id === item.id);
@@ -601,7 +601,7 @@ export function setupPortal(db) {
         related.prepend(progress);
         const ideas = node("section");
         ideas.className = "item";
-        ideas.append(node("h3", "일본선교 준비 메뉴"), button("중메뉴 추가", () => changeCategory([], false)));
+        ideas.append(node("h3", "행사 준비 메뉴"), button("중메뉴 추가", () => changeCategory([], false)));
         for (const [category, groupsWithinCategory] of Object.entries(groups)) {
           const major = node("details");
           major.className = "item";
@@ -681,7 +681,7 @@ export function setupPortal(db) {
       parent_id: editTarget.parent_id
     };
     if (editTarget.id && ((editTarget.kind === "주요 행사" && payload.kind === "주요 행사") ||
-      (isJapanTask(editTarget) && payload.kind === "일반 업무"))) delete payload.details;
+      (isEventTask(editTarget) && payload.kind === "일반 업무"))) delete payload.details;
     if (editTarget.source_id === japanMissionSource) {
       payload = { done: payload.done };
     }
