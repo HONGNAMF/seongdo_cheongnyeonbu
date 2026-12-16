@@ -118,3 +118,6 @@ dialog .toolbar { margin-bottom: 12px; }
 .item.event-colored { border-color: var(--event-color); background: var(--event-color); color: var(--event-ink); }
 .item.event-colored .item-title { color: inherit; }
 button.event-colored { color: #fff; background: color-mix(in srgb, var(--event-color) 42%, #132920); }
+
+html[data-site-text] :is(body, a, button, input, select, textarea, .banner, dialog, .item.event-colored, .item.event-colored .item-title, #status, #portal-status, #editor-status, #lock-status) { color: var(--site-text); }
+html[data-site-text] :is(input, textarea)::placeholder { color: var(--site-text); opacity: .7; }
