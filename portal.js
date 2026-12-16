@@ -95,7 +95,7 @@ function button(text, action) {
   element.onclick = action;
   return element;
 }
-function applyEventColor(element, color, textColor) {
+function applyEventColor(element, color, textColor, opacity = 100) {
   const textActive = typeof textColor === "string" && /^#[0-9a-f]{6}$/i.test(textColor);
   element.classList.toggle("event-text-colored", textActive);
   element.style.color = textActive ? textColor : "";
@@ -105,14 +105,16 @@ function applyEventColor(element, color, textColor) {
   element.classList.toggle("event-colored", active);
   if (active) {
     const [red, green, blue] = color.slice(1).match(/../g).map((hex) => {
-      const value = parseInt(hex, 16) / 255;
+      const value = (parseInt(hex, 16) * opacity + 250 * (100 - opacity)) / 25500;
       return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
     });
     const luminance = red * 0.2126 + green * 0.7152 + blue * 0.0722;
     element.style.setProperty("--event-color", color);
+    element.style.setProperty("--event-alpha", opacity + "%");
     element.style.setProperty("--event-ink", luminance > 0.179 ? "#000" : "#fff");
   } else {
     element.style.removeProperty("--event-color");
+    element.style.removeProperty("--event-alpha");
     element.style.removeProperty("--event-ink");
   }
 }
@@ -165,7 +167,7 @@ export function setupPortal(db) {
   function itemCard(item, compact = false) {
     const card = node("article");
     card.className = "item";
-    applyEventColor(card, item.event_color, item.event_text_color);
+    applyEventColor(card, item.event_color, item.event_text_color, item.event_opacity);
     const open = button(item.title, () => openItem(item));
     open.className = "item-title";
     card.append(open);
@@ -198,7 +200,7 @@ export function setupPortal(db) {
       cell.append(node("span", String(day)));
       for (const item of rows.filter((row) => row.event_date === month.value + "-" + String(day).padStart(2, "0"))) {
         const entry = button(item.title, () => openItem(item));
-        applyEventColor(entry, item.event_color, item.event_text_color);
+        applyEventColor(entry, item.event_color, item.event_text_color, item.event_opacity);
         cell.append(entry);
       }
       cells.push(cell);
@@ -218,7 +220,7 @@ export function setupPortal(db) {
     listAt(byId("undated"), rows.filter((item) => item.kind === "일반 업무" && !item.done && !item.deadline), true);
     listAt(byId("events"), rows.filter((item) => item.kind === "주요 행사" && item.title !== "일본선교"), true);
     const mission = rows.find((item) => item.source_id === japanMissionSource);
-    applyEventColor(byId("mission"), mission?.event_color, mission?.event_text_color);
+    applyEventColor(byId("mission"), mission?.event_color, mission?.event_text_color, mission?.event_opacity);
     listAt(byId("meeting-list"), rows.filter((item) => item.kind === "회의록"), true);
     const memos = items.filter((item) => item.kind === "메모").map((item) => {
       const row = node("article", item.title);
@@ -300,7 +302,7 @@ export function setupPortal(db) {
       for (const item of records) {
         const row = node("article");
         row.className = "item";
-        applyEventColor(row, item.event_color, item.event_text_color);
+        applyEventColor(row, item.event_color, item.event_text_color, item.event_opacity);
         const title = button(shortDate(item.event_date) + " · " + item.title, () => openItem(item));
         title.className = "item-title";
         row.append(title, node("p", "마감일: " + (item.deadline ? shortDate(item.deadline) : "미정")));
@@ -395,6 +397,9 @@ export function setupPortal(db) {
       .filter(([key]) => key.startsWith("detail_"))
       .map(([key, value]) => [key.slice(7), value.trim()]));
   }
+  form.elements.event_transparency.oninput = (event) => {
+    byId("event-transparency-value").textContent = event.target.value + "%";
+  };
   form.elements.kind.onchange = () => buildTemplate({ ...(edit?.details || {}), ...formDetails() });
   function isEventTask(item) {
     return item.kind === "일반 업무" && items.some((parent) => parent.id === item.parent_id && ["주요 행사", "회의록"].includes(parent.kind));
@@ -476,6 +481,8 @@ export function setupPortal(db) {
     form.elements.event_color.value = edit.event_color || "#245541";
     form.elements.use_event_text_color.checked = Boolean(edit.event_text_color);
     form.elements.event_text_color.value = edit.event_text_color || "#19362d";
+    form.elements.event_transparency.value = String(100 - (edit.event_opacity ?? 100));
+    byId("event-transparency-value").textContent = form.elements.event_transparency.value + "%";
     buildTemplate(edit.details);
     renderEventDetails(edit);
     renderRelated();
@@ -719,6 +726,7 @@ export function setupPortal(db) {
       cost: values.cost === "" ? null : Number(values.cost), done: form.elements.done.checked,
       event_color: values.kind === "주요 행사" && form.elements.use_event_color.checked ? values.event_color : null,
       event_text_color: values.kind === "주요 행사" && form.elements.use_event_text_color.checked ? values.event_text_color : null,
+      event_opacity: values.kind === "주요 행사" ? 100 - Number(values.event_transparency) : 100,
       details: editTarget.details?.mission_category ? {
         ...formDetails(), mission_category: editTarget.details.mission_category,
         mission_subcategory: editTarget.details.mission_subcategory
@@ -730,7 +738,7 @@ export function setupPortal(db) {
     if (editTarget.id && ((editTarget.kind === "주요 행사" && payload.kind === "주요 행사") ||
       (isEventTask(editTarget) && payload.kind === "일반 업무"))) delete payload.details;
     if (editTarget.source_id === japanMissionSource) {
-      payload = { done: payload.done, event_color: payload.event_color, event_text_color: payload.event_text_color };
+      payload = { done: payload.done, event_color: payload.event_color, event_text_color: payload.event_text_color, event_opacity: payload.event_opacity };
     }
     const table = db.from("portal_items");
     event.submitter.disabled = true;
