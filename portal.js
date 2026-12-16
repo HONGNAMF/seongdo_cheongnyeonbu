@@ -48,11 +48,6 @@ function fontFamily(key) {
 const japanMissionSource = "notion:43769c7a9c0e81aaa653fe06e6d81b83";
 const templates = {
   "게시글": [["board_year", "게시 연도", "number"]],
-  "주요 행사": [
-    ["overview", "행사 개요"], ["next_tasks", "다음 할 일"], ["notice_date", "공지 날짜", "date"],
-    ["audience", "공지 대상·채널"], ["registration_deadline", "신청 마감일", "date"],
-    ["registration", "신청 링크", "url"], ["preparation", "준비 업무"], ["runbook", "당일 진행"]
-  ],
   "회의록": [
     ["meeting_time", "회의 일시", "datetime-local"], ["location", "회의 장소"],
     ["attendees", "참석자"], ["agenda", "안건과 논의"], ["decisions", "결정 사항"],
@@ -573,6 +568,7 @@ export function setupPortal(db) {
       } : { ...formDetails(), ...(editTarget.details?.menu_category ? { menu_category: editTarget.details.menu_category } : {}) },
       parent_id: editTarget.parent_id
     };
+    if (editTarget.id && editTarget.kind === "주요 행사" && payload.kind === "주요 행사") delete payload.details;
     if (editTarget.source_id === japanMissionSource) {
       payload = { done: payload.done };
     }
