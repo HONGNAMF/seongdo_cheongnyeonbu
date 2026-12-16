@@ -369,9 +369,13 @@ export function setupPortal(db) {
       .map(([key, value]) => [key.slice(7), value.trim()]));
   }
   form.elements.kind.onchange = () => buildTemplate({ ...(edit?.details || {}), ...formDetails() });
+  function isJapanTask(item) {
+    return item.kind === "일반 업무" && items.some((parent) => parent.id === item.parent_id && parent.source_id === japanMissionSource);
+  }
   function renderEventDetails(item) {
-    const show = Boolean(item.id && item.kind === "주요 행사");
-    const expanded = show && eventPanel.dataset.item === item.id && eventPanel.open;
+    const missionTask = isJapanTask(item);
+    const show = Boolean(item.id && (item.kind === "주요 행사" || missionTask));
+    const expanded = show && (eventPanel.dataset.item === item.id ? eventPanel.open : missionTask);
     eventPanel.replaceChildren();
     eventPanel.hidden = !show;
     eventPanel.open = expanded;
@@ -434,7 +438,7 @@ export function setupPortal(db) {
       form.elements[name].closest("label").hidden = mission;
     }
     form.dataset.mode = post ? "post" : "schedule";
-    byId("editor-heading").textContent = mission ? item.title : post ? (item.id ? "게시글 수정" : "새 게시글") : (item.id ? "기록 수정" : "새 " + item.kind);
+    byId("editor-heading").textContent = (mission || (item.id && isJapanTask(item))) ? item.title : post ? (item.id ? "게시글 수정" : "새 게시글") : (item.id ? "기록 수정" : "새 " + item.kind);
     byId("editor-owner-label").textContent = post ? "이름" : "담당자";
     byId("editor-notes-label").textContent = post ? "내용" : "비고";
     for (const field of ["title", "kind", "event_date", "deadline", "owner", "cost", "notes"]) {
@@ -497,7 +501,46 @@ export function setupPortal(db) {
       const meeting = item.kind === "회의록";
       related.append(node("h3", meeting ? "후속 업무" : "준비 업무"));
       const tasks = node("div");
-      listAt(tasks, items.filter((row) => row.parent_id === item.id), true);
+      const children = items.filter((row) => row.parent_id === item.id);
+      if (item.source_id === japanMissionSource) {
+        const checklist = [...children].sort(itemOrder).map((task) => {
+          const row = node("div");
+          row.className = "item toolbar";
+          const name = task.source_id === "notion:43769c7a9c0e819a9adbc3c295540e74" ? "기도편지 준비" : task.title;
+          const done = node("input");
+          done.type = "checkbox";
+          done.style.width = "auto";
+          done.checked = task.done;
+          done.setAttribute("aria-label", name + " 완료");
+          done.onchange = async () => {
+            done.disabled = true;
+            try {
+              const { data, error } = await db.from("portal_items").update({ done: done.checked })
+                .eq("id", task.id).eq("version", task.version).select().maybeSingle();
+              if (edit?.id !== item.id) return;
+              if (error || !data) {
+                done.checked = task.done;
+                editReport("저장하지 못했습니다. 다른 사람이 수정했다면 목록을 다시 열어 주세요.");
+                await refresh();
+                return;
+              }
+              items = items.map((record) => record.id === data.id ? data : record);
+              editReport(data.done ? "완료로 저장했습니다." : "미완료로 저장했습니다.");
+              await refresh();
+            } finally {
+              done.disabled = false;
+            }
+          };
+          const open = button(name, () => openItem(task));
+          open.className = "item-title";
+          row.append(done, open);
+          if (task.deadline) row.append(node("span", "마감 " + task.deadline));
+          return row;
+        });
+        tasks.append(...(checklist.length ? checklist : [node("p", "등록된 준비 업무가 없습니다.")]));
+      } else {
+        listAt(tasks, children, true);
+      }
       related.append(tasks, button(meeting ? "후속 업무 등록" : "준비 업무 등록", () => openItem({ kind: "일반 업무" }, item.id)));
       if (item.source_id === japanMissionSource) {
         const defaultGroups = {
@@ -637,7 +680,8 @@ export function setupPortal(db) {
       } : { ...formDetails(), ...(editTarget.details?.menu_category ? { menu_category: editTarget.details.menu_category } : {}) },
       parent_id: editTarget.parent_id
     };
-    if (editTarget.id && editTarget.kind === "주요 행사" && payload.kind === "주요 행사") delete payload.details;
+    if (editTarget.id && ((editTarget.kind === "주요 행사" && payload.kind === "주요 행사") ||
+      (isJapanTask(editTarget) && payload.kind === "일반 업무"))) delete payload.details;
     if (editTarget.source_id === japanMissionSource) {
       payload = { done: payload.done };
     }
