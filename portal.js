@@ -370,7 +370,7 @@ export function setupPortal(db) {
   }
   form.elements.kind.onchange = () => buildTemplate({ ...(edit?.details || {}), ...formDetails() });
   function isEventTask(item) {
-    return item.kind === "일반 업무" && items.some((parent) => parent.id === item.parent_id && parent.kind === "주요 행사");
+    return item.kind === "일반 업무" && items.some((parent) => parent.id === item.parent_id && ["주요 행사", "회의록"].includes(parent.kind));
   }
   function renderEventDetails(item) {
     const eventTask = isEventTask(item);
@@ -502,7 +502,7 @@ export function setupPortal(db) {
       related.append(node("h3", meeting ? "후속 업무" : "준비 업무"));
       const tasks = node("div");
       const children = items.filter((row) => row.parent_id === item.id);
-      if (item.kind === "주요 행사") {
+      {
         const checklist = [...children].sort(itemOrder).map((task) => {
           const row = node("div");
           row.className = "item toolbar";
@@ -538,11 +538,9 @@ export function setupPortal(db) {
           return row;
         });
         tasks.append(...(checklist.length ? checklist : [node("p", "등록된 준비 업무가 없습니다.")]));
-      } else {
-        listAt(tasks, children, true);
       }
       related.append(tasks, button(meeting ? "후속 업무 등록" : "준비 업무 등록", () => openItem({ kind: "일반 업무" }, item.id)));
-      if (item.kind === "주요 행사") {
+      {
         const defaultGroups = item.source_id === japanMissionSource ? {
           "참가·공지": {
             "모집·신청": ["참가 신청 공지 및 신청서 준비", "참가 인원 확정"],
@@ -601,7 +599,7 @@ export function setupPortal(db) {
         related.prepend(progress);
         const ideas = node("section");
         ideas.className = "item";
-        ideas.append(node("h3", "행사 준비 메뉴"), button("중메뉴 추가", () => changeCategory([], false)));
+        ideas.append(node("h3", meeting ? "후속 업무 메뉴" : "행사 준비 메뉴"), button("중메뉴 추가", () => changeCategory([], false)));
         for (const [category, groupsWithinCategory] of Object.entries(groups)) {
           const major = node("details");
           major.className = "item";
@@ -677,7 +675,9 @@ export function setupPortal(db) {
       details: editTarget.details?.mission_category ? {
         ...formDetails(), mission_category: editTarget.details.mission_category,
         mission_subcategory: editTarget.details.mission_subcategory
-      } : { ...formDetails(), ...(editTarget.details?.menu_category ? { menu_category: editTarget.details.menu_category } : {}) },
+      } : { ...formDetails(),
+        ...(editTarget.details?.menu_category ? { menu_category: editTarget.details.menu_category } : {}),
+        ...(editTarget.details?.mission_categories ? { mission_categories: editTarget.details.mission_categories } : {}) },
       parent_id: editTarget.parent_id
     };
     if (editTarget.id && ((editTarget.kind === "주요 행사" && payload.kind === "주요 행사") ||
