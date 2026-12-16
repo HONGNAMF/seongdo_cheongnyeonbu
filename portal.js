@@ -397,17 +397,18 @@ export function setupPortal(db) {
     }
     const parent = items.find((row) => row.id === item.parent_id);
     if (parent) related.append(button("상위 기록 · " + parent.title, () => openItem(parent)));
-    if (parent?.source_id === japanMissionSource && item.kind === "일반 업무") {
-      const remove = button("업무 삭제", async () => {
+    if (item.kind === "주요 행사" || (parent?.source_id === japanMissionSource && item.kind === "일반 업무")) {
+      const label = item.kind === "주요 행사" ? "행사" : "업무";
+      const remove = button(label + " 삭제", async () => {
         const target = edit;
-        if (!target || !confirm("‘" + target.title + "’ 업무를 삭제할까요?")) return;
+        if (!target || !confirm("‘" + target.title + "’ " + label + "를 삭제할까요?")) return;
         remove.disabled = true;
         try {
           const { data, error } = await db.from("portal_items").delete()
             .eq("id", target.id).eq("version", target.version).select("id").maybeSingle();
           if (edit !== target) return;
           if (error) {
-            editReport(error.code === "23503" ? "연결된 첨부자료 또는 하위 업무가 있어 삭제할 수 없습니다." : "업무를 삭제하지 못했습니다.");
+            editReport(error.code === "23503" ? "연결된 첨부자료 또는 하위 업무가 있어 삭제할 수 없습니다." : label + "를 삭제하지 못했습니다.");
             return;
           }
           if (!data) {
@@ -415,8 +416,13 @@ export function setupPortal(db) {
             return;
           }
           items = items.filter((record) => record.id !== target.id);
-          openItem(parent);
-          editReport("업무를 삭제했습니다.");
+          if (parent) {
+            openItem(parent);
+            editReport(label + "를 삭제했습니다.");
+          } else {
+            closeEditor();
+            report(label + "를 삭제했습니다.");
+          }
           await refresh();
         } finally {
           remove.disabled = false;
