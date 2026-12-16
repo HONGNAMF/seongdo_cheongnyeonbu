@@ -343,26 +343,48 @@ export function setupPortal(db) {
       related.append(tasks, button(meeting ? "후속 업무 등록" : "준비 업무 등록", () => openItem({ kind: "일반 업무" }, item.id)));
       if (item.source_id === "notion:43769c7a9c0e81aaa653fe06e6d81b83") {
         const groups = {
-          "참가·공지": ["참가 신청 공지 및 신청서 준비", "참가 인원 확정", "출국 전 오리엔테이션 준비"],
-          "현지 사역": ["현지 협력 교회와 사역 내용 확정", "팀별 역할과 통역 담당 정하기", "사역 준비물 점검"],
-          "이동·숙박": ["숙소 및 현지 이동 확인", "집결 시간과 장소 정리", "여행자 보험 및 비상 연락망 준비"],
-          "예산·정산": ["선교 예산 및 참가비 정리", "결제 일정과 증빙 확인", "귀국 후 정산과 회고 준비"]
+          "참가·공지": {
+            "모집·신청": ["참가 신청 공지 및 신청서 준비", "참가 인원 확정"],
+            "사전 안내": ["출국 전 오리엔테이션 준비", "일본 선교 기도편지"]
+          },
+          "현지 사역": {
+            "협력 교회·일정": ["일본선교 현지 일정 확정", "현지 협력 교회와 사역 내용 확정"],
+            "팀 운영": ["팀별 역할과 통역 담당 정하기", "사역 준비물 점검"]
+          },
+          "여행·생활": {
+            "항공·숙소·이동": ["일본선교 항공권 견적", "숙소 및 현지 이동 확인", "집결 시간과 장소 정리"],
+            "안전": ["여행자 보험 및 비상 연락망 준비"]
+          },
+          "예산·정산": {
+            "예산·결제": ["선교 예산 및 참가비 정리", "결제 일정과 증빙 확인"],
+            "사후 정리": ["귀국 후 정산과 회고 준비"]
+          }
         };
         const existing = items.filter((row) => row.parent_id === item.id);
         const progress = node("p", "등록된 업무 " + existing.length + "건 · 완료 " + existing.filter((row) => row.done).length + "건");
         related.prepend(progress);
-        const ideas = node("details");
-        ideas.append(node("summary", "준비 업무 후보에서 고르기"));
-        for (const [category, names] of Object.entries(groups)) {
-          ideas.append(node("h4", category));
-          const options = node("div");
-          options.className = "toolbar";
-          for (const title of names) {
-            const registered = existing.find((row) => row.title === title);
-            options.append(button(registered ? title + " · 등록됨" : title,
-              () => openItem(registered || { kind: "일반 업무", title }, item.id)));
+        const ideas = node("section");
+        ideas.className = "item";
+        ideas.append(node("h3", "준비 업무 분류"));
+        for (const [category, groupsWithinCategory] of Object.entries(groups)) {
+          const major = node("details");
+          major.className = "item";
+          major.append(node("summary", category));
+          for (const [subcategory, names] of Object.entries(groupsWithinCategory)) {
+            const minor = node("details");
+            minor.className = "item";
+            minor.append(node("summary", subcategory));
+            const options = node("div");
+            options.className = "toolbar";
+            for (const title of names) {
+              const registered = existing.find((row) => row.title === title);
+              const state = registered ? (registered.done ? " · 완료" : " · 등록됨") : "";
+              options.append(button(title + state, () => openItem(registered || { kind: "일반 업무", title }, item.id)));
+            }
+            minor.append(options);
+            major.append(minor);
           }
-          ideas.append(options);
+          ideas.append(major);
         }
         related.append(ideas);
       }
