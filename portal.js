@@ -653,8 +653,8 @@ export function setupPortal(db) {
     if (!show) return;
     const tableContainer = node("section");
     tableContainer.className = "detail-table";
-    if (meeting) {
-      eventPanel.append(node("summary", "상세 내용"), tableContainer);
+    if (meeting || item.kind === "주요 행사") {
+      eventPanel.append(node("summary", "표"), tableContainer);
       void renderDetailTable(item, tableContainer);
       return;
     }
@@ -728,9 +728,44 @@ export function setupPortal(db) {
     form.elements.event_transparency.value = String(100 - (edit.event_opacity ?? 100));
     byId("event-transparency-value").textContent = form.elements.event_transparency.value + "%";
     buildTemplate(edit.details);
-    renderEventDetails(edit);
     renderRelated();
+    if (edit.kind !== "주요 행사" && edit.kind !== "회의록") form.after(eventPanel);
+    renderEventDetails(edit);
     if (!editor.open) editor.showModal();
+  }
+  function checklistEntry(task, parentId) {
+    const row = node("div");
+    row.className = "item toolbar";
+    const name = task.source_id === "notion:43769c7a9c0e819a9adbc3c295540e74" ? "기도편지 준비" : task.title;
+    const done = node("input");
+    done.type = "checkbox";
+    done.style.width = "auto";
+    done.checked = task.done;
+    done.setAttribute("aria-label", name + " 완료");
+    done.onchange = async () => {
+      done.disabled = true;
+      try {
+        const { data, error } = await db.from("portal_items").update({ done: done.checked })
+          .eq("id", task.id).eq("version", task.version).select().maybeSingle();
+        if (edit?.id !== parentId) return;
+        if (error || !data) {
+          done.checked = task.done;
+          editReport("저장하지 못했습니다. 다른 사람이 수정했다면 목록을 다시 열어 주세요.");
+          await refresh();
+          return;
+        }
+        items = items.map((record) => record.id === data.id ? data : record);
+        editReport(data.done ? "완료로 저장했습니다." : "미완료로 저장했습니다.");
+        await refresh();
+      } finally {
+        done.disabled = false;
+      }
+    };
+    const open = button(name, () => openItem(task));
+    open.className = "item-title";
+    row.append(done, open);
+    if (task.deadline) row.append(node("span", "마감 " + task.deadline));
+    return row;
   }
   function renderRelated() {
     const related = byId("related");
@@ -764,41 +799,7 @@ export function setupPortal(db) {
       const tasks = node("div");
       const children = items.filter((row) => row.parent_id === item.id);
       {
-        const checklist = [...children].sort(itemOrder).map((task) => {
-          const row = node("div");
-          row.className = "item toolbar";
-          const name = task.source_id === "notion:43769c7a9c0e819a9adbc3c295540e74" ? "기도편지 준비" : task.title;
-          const done = node("input");
-          done.type = "checkbox";
-          done.style.width = "auto";
-          done.checked = task.done;
-          done.setAttribute("aria-label", name + " 완료");
-          done.onchange = async () => {
-            done.disabled = true;
-            try {
-              const { data, error } = await db.from("portal_items").update({ done: done.checked })
-                .eq("id", task.id).eq("version", task.version).select().maybeSingle();
-              if (edit?.id !== item.id) return;
-              if (error || !data) {
-                done.checked = task.done;
-                editReport("저장하지 못했습니다. 다른 사람이 수정했다면 목록을 다시 열어 주세요.");
-                await refresh();
-                return;
-              }
-              items = items.map((record) => record.id === data.id ? data : record);
-              editReport(data.done ? "완료로 저장했습니다." : "미완료로 저장했습니다.");
-              await refresh();
-            } finally {
-              done.disabled = false;
-            }
-          };
-          const open = button(name, () => openItem(task));
-          open.className = "item-title";
-          row.append(done, open);
-          if (task.deadline) row.append(node("span", "마감 " + task.deadline));
-          return row;
-        });
-        tasks.append(...checklist);
+        tasks.append(...[...children].sort(itemOrder).map((task) => checklistEntry(task, item.id)));
       }
       if (children.length) related.prepend(tasks);
       {
@@ -883,7 +884,7 @@ export function setupPortal(db) {
             kind: "일반 업무", details: { mission_category: category, mission_subcategory: "" }
           }, item.id)), middleManagement);
           for (const task of existing.filter((row) => row.details.mission_category === category && !row.details.mission_subcategory)) {
-            majorActions.append(button(task.title + (task.done ? " · 완료" : " · 등록됨"), () => openItem(task)));
+            majorActions.append(checklistEntry(task, item.id));
           }
           major.append(node("summary", category), majorActions);
           for (const [subcategory, names] of Object.entries(groupsWithinCategory)) {
@@ -899,11 +900,10 @@ export function setupPortal(db) {
             const assignedNames = new Set(assigned.map((row) => row.title));
             for (const title of names.filter((name) => typeof name === "string" && !assignedNames.has(name))) {
               const registered = existing.find((row) => row.title === title);
-              const state = registered ? (registered.done ? " · 완료" : " · 등록됨") : "";
-              options.append(button(title + state, () => openItem(registered || { kind: "일반 업무", title }, item.id)));
+              options.append(registered ? checklistEntry(registered, item.id) : button(title, () => openItem({ kind: "일반 업무", title }, item.id)));
             }
             for (const task of assigned) {
-              options.append(button(task.title + (task.done ? " · 완료" : " · 등록됨"), () => openItem(task)));
+              options.append(checklistEntry(task, item.id));
             }
             const actions = node("div");
             actions.className = "toolbar";
@@ -915,6 +915,7 @@ export function setupPortal(db) {
           }
           ideas.append(major);
         }
+        ideas.append(eventPanel);
         related.append(ideas);
       }
     }
@@ -1071,11 +1072,35 @@ export function setupPortal(db) {
         link.rel = "noopener noreferrer";
         row.append(link);
       }
+      if ((container.id === "item-files" || container.id === "archives") && (file.is_public || signedIn)) {
+        const remove = button("첨부 삭제", async () => {
+          if (!confirm("‘" + file.name + "’ 첨부를 삭제할까요?")) return;
+          const active = session;
+          const message = itemId ? editReport : report;
+          remove.disabled = true;
+          try {
+            if (file.path) {
+              const result = await bucket.remove([file.path]);
+              if (result.error) { message("파일을 삭제하지 못했습니다. 권한과 연결을 확인해 주세요."); return; }
+            }
+            const { error } = await db.from("portal_files").delete().eq("id", file.id);
+            if (active !== session) return;
+            if (error) { message("첨부 목록을 갱신하지 못했습니다. 다시 시도해 주세요."); return; }
+            files = files.filter((entry) => entry.id !== file.id);
+            message("첨부를 삭제했습니다.");
+            await refresh();
+          } finally {
+            remove.disabled = false;
+          }
+        });
+        row.append(remove);
+      }
       return row;
     });
     const list = node("ul");
     list.className = "attachments";
     list.append(...entries);
+    if (itemId && !rows.length) { container.replaceChildren(); return; }
     container.replaceChildren(node(itemId ? "h3" : "p", itemId ? "첨부자료" : rows.length + "개 자료"), list);
   }
   async function uploadFile(file, folder) {
