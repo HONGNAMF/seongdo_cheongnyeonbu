@@ -2,7 +2,7 @@
 <html lang="ko">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>성도교회 2027 청년부</title><link rel="stylesheet" href="style.css"></head>
 <body><main>
-<header id="banner" class="banner" data-mode="default"><div><h1 id="site-title">성도교회 2027 청년부</h1><p id="site-intro">일정과 준비 업무를 함께 관리합니다.</p><p>☆비번 : 4층 비밀번호로 통일</p></div></header>
+<header id="banner" class="banner" data-mode="default"><div><h1 id="site-title">성도교회 2027 청년부</h1><p id="site-intro">일정과 준비 업무를 함께 관리합니다.</p><p data-banner-note>☆비번 : 4층 비밀번호로 통일</p></div></header>
 <p id="status" role="status" aria-live="polite"></p>
 
 <div id="workspace">
@@ -54,7 +54,7 @@
 </section>
 <section id="settings" data-view class="panel" hidden><h2>설정</h2><form id="login" class="panel"><h2>임원 로그인</h2><label>이메일<input name="email" type="email" autocomplete="username" required></label><label>비밀번호<input name="password" type="password" autocomplete="current-password" required></label><button>로그인</button></form><details><summary>계정 설정</summary><form id="password"><label>현재 비밀번호<input name="current" type="password" autocomplete="current-password" required></label><label>새 비밀번호<input name="next" type="password" autocomplete="new-password" minlength="12" required></label><button>비밀번호 변경</button></form></details><div id="admin-settings" hidden><h3>화면 꾸미기</h3>
 <form id="theme-form">
-<label>제목<input name="title" maxlength="80" required></label><label>소개 문구<input name="intro" maxlength="200"></label>
+<label>제목<input name="title" maxlength="80" required></label><label>소개 문구<input name="intro" maxlength="200"></label><label>상단 안내 문구<input name="banner_note" maxlength="120"></label>
 <div class="grid"><label>배경색<input name="background" type="color"></label><label>강조색<input name="accent" type="color"></label>
 <label class="checkbox"><input name="use_text_color" type="checkbox">전체 글자색 지정</label><label>전체 글자색<input name="text_color" type="color" value="#19362d"></label>
 <label>글자 투명도 <output id="text-transparency-value">0%</output><input name="text_transparency" type="range" min="0" max="80" step="5" value="0"></label>
@@ -66,7 +66,7 @@
 <label>게시판 제목<input name="board_title" maxlength="80" required></label>
 <label>게시판 보기<select name="board_layout"><option value="blog">블로그형</option><option value="cards">카드형</option></select></label>
 <div class="toolbar"><button>꾸미기 저장</button><button id="theme-reset" type="button">기본 디자인 복원</button></div>
-</form><h4>휴대폰 미리보기</h4><div id="theme-preview" class="banner"><div><h3></h3><p></p></div></div>
+</form><h4>휴대폰 미리보기</h4><div id="theme-preview" class="banner"><div><h3></h3><p></p><p data-banner-note hidden></p></div></div>
 <h3>상단 카테고리</h3>
 <form id="menu-form" class="inline"><label>카테고리 이름<input name="category" maxlength="35" required></label><button>추가</button></form>
 <div id="menu-settings"></div>

@@ -5,7 +5,7 @@ const editor = byId("editor");
 const form = byId("item-form");
 const themeForm = byId("theme-form");
 const baseDesign = {
-  title: "성도교회 2027 청년부", intro: "일정과 준비 업무를 함께 관리합니다.",
+  title: "성도교회 2027 청년부", intro: "일정과 준비 업무를 함께 관리합니다.", banner_note: "☆비번 : 4층 비밀번호로 통일",
   background: "#f8f5ec", accent: "#245541", mode: "default", banner_path: null,
   board_title: "청년부 이야기", board_layout: "blog", season: "auto", weather: "none", font: "system", text_color: null, text_opacity: 100, menu_categories: []
 };
@@ -900,7 +900,7 @@ export function setupPortal(db) {
   function themeValues() {
     const fields = themeForm.elements;
     return {
-      title: fields.title.value.trim(), intro: fields.intro.value.trim(),
+      title: fields.title.value.trim(), intro: fields.intro.value.trim(), banner_note: fields.banner_note.value.trim(),
       background: fields.background.value, accent: fields.accent.value,
       text_color: fields.use_text_color.checked ? fields.text_color.value : null,
       text_opacity: 100 - Number(fields.text_transparency.value),
@@ -951,6 +951,9 @@ export function setupPortal(db) {
       ? "linear-gradient(90deg, #10231dd9, #10231d7a), url(" + JSON.stringify(photo) + ")" : "";
     element.querySelector("h1, h3").textContent = values.title;
     element.querySelector("p").textContent = values.intro;
+    const note = element.querySelector("[data-banner-note]");
+    note.textContent = values.banner_note || "";
+    note.hidden = !values.banner_note;
   }
   async function applyDesign() {
     const values = design;
@@ -1005,7 +1008,7 @@ export function setupPortal(db) {
     themeForm.elements.use_text_color.checked = Boolean(values.text_color);
     themeForm.elements.text_color.value = values.text_color || "#19362d";
     themeForm.elements.text_transparency.value = String(100 - (values.text_opacity ?? 100));
-    for (const key of ["title", "intro", "background", "accent", "mode", "board_title", "board_layout", "season", "weather", "font"]) themeForm.elements[key].value = values[key];
+    for (const key of ["title", "intro", "banner_note", "background", "accent", "mode", "board_title", "board_layout", "season", "weather", "font"]) themeForm.elements[key].value = values[key];
     void preview();
   }
   themeForm.oninput = () => void preview();
