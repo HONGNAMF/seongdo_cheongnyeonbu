@@ -341,6 +341,31 @@ export function setupPortal(db) {
       const tasks = node("div");
       listAt(tasks, items.filter((row) => row.parent_id === item.id), true);
       related.append(tasks, button(meeting ? "후속 업무 등록" : "준비 업무 등록", () => openItem({ kind: "일반 업무" }, item.id)));
+      if (item.source_id === "notion:43769c7a9c0e81aaa653fe06e6d81b83") {
+        const groups = {
+          "참가·공지": ["참가 신청 공지 및 신청서 준비", "참가 인원 확정", "출국 전 오리엔테이션 준비"],
+          "현지 사역": ["현지 협력 교회와 사역 내용 확정", "팀별 역할과 통역 담당 정하기", "사역 준비물 점검"],
+          "이동·숙박": ["숙소 및 현지 이동 확인", "집결 시간과 장소 정리", "여행자 보험 및 비상 연락망 준비"],
+          "예산·정산": ["선교 예산 및 참가비 정리", "결제 일정과 증빙 확인", "귀국 후 정산과 회고 준비"]
+        };
+        const existing = items.filter((row) => row.parent_id === item.id);
+        const progress = node("p", "등록된 업무 " + existing.length + "건 · 완료 " + existing.filter((row) => row.done).length + "건");
+        related.prepend(progress);
+        const ideas = node("details");
+        ideas.append(node("summary", "준비 업무 후보에서 고르기"));
+        for (const [category, names] of Object.entries(groups)) {
+          ideas.append(node("h4", category));
+          const options = node("div");
+          options.className = "toolbar";
+          for (const title of names) {
+            const registered = existing.find((row) => row.title === title);
+            options.append(button(registered ? title + " · 등록됨" : title,
+              () => openItem(registered || { kind: "일반 업무", title }, item.id)));
+          }
+          ideas.append(options);
+        }
+        related.append(ideas);
+      }
     }
     showFiles(container, item.id);
     if (upload.dataset.item !== item.id || !upload.firstElementChild) {
