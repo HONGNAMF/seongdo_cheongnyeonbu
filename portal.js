@@ -15,7 +15,36 @@ const fontChoices = {
   serif: "Batang, 'AppleMyungjo', 'Noto Serif KR', serif",
   mono: "'D2Coding', Consolas, 'Courier New', monospace"
 };
-const fontFamily = (key) => Object.hasOwn(fontChoices, key) ? fontChoices[key] : fontChoices.system;
+const webFonts = {
+  "noto-sans": ["Noto Sans KR", "sans-serif", true],
+  "noto-serif": ["Noto Serif KR", "serif", true],
+  "gowun-dodum": ["Gowun Dodum", "sans-serif", false],
+  "gowun-batang": ["Gowun Batang", "serif", false],
+  "nanum-gothic": ["Nanum Gothic", "sans-serif", false],
+  "nanum-myeongjo": ["Nanum Myeongjo", "serif", false],
+  "jua": ["Jua", "sans-serif", false],
+  "dohyeon": ["Do Hyeon", "sans-serif", false],
+  "black-han": ["Black Han Sans", "sans-serif", false],
+  "gaegu": ["Gaegu", "cursive", false],
+  "poor-story": ["Poor Story", "cursive", false]
+};
+const loadedFonts = new Set();
+function fontFamily(key) {
+  if (Object.hasOwn(fontChoices, key)) return fontChoices[key];
+  if (!Object.hasOwn(webFonts, key)) return fontChoices.system;
+  const [family, fallback, weighted] = webFonts[key];
+  if (!loadedFonts.has(key)) {
+    const sheet = document.createElement("link");
+    const url = new URL("https://fonts.googleapis.com/css2");
+    url.searchParams.set("family", family + (weighted ? ":wght@400;700" : ""));
+    url.searchParams.set("display", "swap");
+    sheet.rel = "stylesheet";
+    sheet.href = url.href;
+    document.head.append(sheet);
+    loadedFonts.add(key);
+  }
+  return '"' + family + '", ' + fallback;
+}
 const japanMissionSource = "notion:43769c7a9c0e81aaa653fe06e6d81b83";
 const templates = {
   "게시글": [["board_year", "게시 연도", "number"]],
