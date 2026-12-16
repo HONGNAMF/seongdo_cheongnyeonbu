@@ -119,5 +119,9 @@ dialog .toolbar { margin-bottom: 12px; }
 .item.event-colored .item-title { color: inherit; }
 button.event-colored { color: #fff; background: color-mix(in srgb, var(--event-color) 42%, #132920); }
 
-html[data-site-text] :is(body, a, button, input, select, textarea, .banner, dialog, .item.event-colored, .item.event-colored .item-title, #status, #portal-status, #editor-status, #lock-status) { color: var(--site-text); }
-html[data-site-text] :is(input, textarea)::placeholder { color: var(--site-text); opacity: .7; }
+html[data-site-text] :is(body, a, button, input, select, textarea, .banner, dialog, .item.event-colored, .item.event-colored .item-title, #status, #portal-status, #editor-status, #lock-status) { color: color-mix(in srgb, var(--site-text, var(--local-text, var(--ink))) var(--site-text-opacity, 100%), transparent); }
+html[data-site-text] button { --local-text: var(--accent-ink); }
+html[data-site-text] :is(button[aria-pressed=false], .item-title, .attachments button) { --local-text: var(--ink); }
+html[data-site-text] :is(.banner, button.event-colored) { --local-text: #fff; }
+html[data-site-text] :is(.item.event-colored, .item.event-colored .item-title) { --local-text: var(--event-ink); }
+html[data-site-text] :is(input, textarea)::placeholder { color: inherit; opacity: .7; }

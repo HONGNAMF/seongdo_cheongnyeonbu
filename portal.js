@@ -7,7 +7,7 @@ const themeForm = byId("theme-form");
 const baseDesign = {
   title: "성도교회 2027 청년부", intro: "일정과 준비 업무를 함께 관리합니다.",
   background: "#f8f5ec", accent: "#245541", mode: "default", banner_path: null,
-  board_title: "청년부 이야기", board_layout: "blog", season: "auto", weather: "none", font: "system", text_color: null, menu_categories: []
+  board_title: "청년부 이야기", board_layout: "blog", season: "auto", weather: "none", font: "system", text_color: null, text_opacity: 100, menu_categories: []
 };
 const fontChoices = {
   system: "system-ui, sans-serif",
@@ -893,6 +893,7 @@ export function setupPortal(db) {
       title: fields.title.value.trim(), intro: fields.intro.value.trim(),
       background: fields.background.value, accent: fields.accent.value,
       text_color: fields.use_text_color.checked ? fields.text_color.value : null,
+      text_opacity: 100 - Number(fields.text_transparency.value),
       board_title: fields.board_title.value.trim(), board_layout: fields.board_layout.value,
       season: fields.season.value, weather: fields.weather.value, font: fields.font.value,
       mode: fields.mode.value, banner_path: fields.mode.value === "photo" ? sourcePhotoPath : null
@@ -954,7 +955,8 @@ export function setupPortal(db) {
     bannerObjectUrl = photo;
     document.documentElement.style.setProperty("--page", values.background);
     document.documentElement.style.setProperty("--portal-font", fontFamily(values.font));
-    document.documentElement.toggleAttribute("data-site-text", Boolean(values.text_color));
+    document.documentElement.toggleAttribute("data-site-text", Boolean(values.text_color) || values.text_opacity < 100);
+    document.documentElement.style.setProperty("--site-text-opacity", values.text_opacity + "%");
     if (values.text_color) document.documentElement.style.setProperty("--site-text", values.text_color);
     else document.documentElement.style.removeProperty("--site-text");
     document.documentElement.style.setProperty("--accent", values.accent);
@@ -983,7 +985,8 @@ export function setupPortal(db) {
     if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
     previewObjectUrl = photo;
     setBanner(byId("theme-preview"), values, photo);
-    byId("theme-preview").style.color = values.text_color || "#fff";
+    byId("theme-preview").style.color = "color-mix(in srgb, " + (values.text_color || "#fff") + " " + values.text_opacity + "%, transparent)";
+    byId("text-transparency-value").textContent = (100 - values.text_opacity) + "%";
     byId("theme-preview").style.outlineColor = values.background;
   }
   function fillTheme(values) {
@@ -991,6 +994,7 @@ export function setupPortal(db) {
     sourcePhotoPath = values.banner_path;
     themeForm.elements.use_text_color.checked = Boolean(values.text_color);
     themeForm.elements.text_color.value = values.text_color || "#19362d";
+    themeForm.elements.text_transparency.value = String(100 - (values.text_opacity ?? 100));
     for (const key of ["title", "intro", "background", "accent", "mode", "board_title", "board_layout", "season", "weather", "font"]) themeForm.elements[key].value = values[key];
     void preview();
   }

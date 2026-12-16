@@ -20,7 +20,7 @@ if (!url || !publishableKey) {
   login.hidden = true;
   report("공유 데이터베이스 연결을 기다리는 중입니다. 프로젝트 README의 연결 절차를 확인하세요.");
 } else {
-  start(createClient(url, publishableKey, { auth: { persistSession: false } }));
+  start(createClient(url, publishableKey, { auth: { persistSession: true } }));
 }
 
 function start(db) {
@@ -85,6 +85,44 @@ function start(db) {
     }
   }
 
+  async function openWorkspace(user) {
+    const membership = await db.from("officers").select("user_id").eq("user_id", user.id).maybeSingle();
+    if (membership.error) { report("임원 권한을 확인하지 못했습니다. 연결 후 다시 시도해 주세요."); return; }
+    if (!membership.data) {
+      await db.auth.signOut({ scope: "local" });
+      report("이 계정에는 임원 권한이 없습니다.");
+      return;
+    }
+    activeUser = user;
+    login.hidden = true;
+    byId("logout").hidden = false;
+    byId("password").closest("details").hidden = false;
+    report("공유 목록에 연결 중입니다.");
+    void portal.open(activeUser);
+    channel = db.channel("care-records").on("postgres_changes", {
+      event: "*", schema: "public", table: "care_records"
+    }, refresh).subscribe((connection) => {
+      if (!activeUser) return;
+      if (connection === "SUBSCRIBED") {
+        report("실시간 업데이트 연결됨");
+        void refresh();
+      }
+      if (connection === "CHANNEL_ERROR" || connection === "TIMED_OUT") report("실시간 연결이 불안정합니다.");
+    });
+    await refresh();
+  }
+
+  async function restoreLogin() {
+    const button = login.querySelector("button");
+    button.disabled = true;
+    try {
+      const { data, error } = await db.auth.getSession();
+      if (!error && data.session?.user) await openWorkspace(data.session.user);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   login.onsubmit = async (event) => {
     event.preventDefault();
     const button = login.querySelector("button");
@@ -95,29 +133,7 @@ function start(db) {
       });
       login.elements.password.value = "";
       if (error) { report("로그인에 실패했습니다. 이메일과 비밀번호를 확인하세요."); return; }
-      const membership = await db.from("officers").select("user_id").eq("user_id", data.user.id).maybeSingle();
-      if (membership.error || !membership.data) {
-        await db.auth.signOut({ scope: "local" });
-        report("이 계정에는 임원 권한이 없습니다.");
-        return;
-      }
-      activeUser = data.user;
-      login.hidden = true;
-      byId("logout").hidden = false;
-      byId("password").closest("details").hidden = false;
-      report("공유 목록에 연결 중입니다.");
-      void portal.open(activeUser);
-      channel = db.channel("care-records").on("postgres_changes", {
-        event: "*", schema: "public", table: "care_records"
-      }, refresh).subscribe((connection) => {
-        if (!activeUser) return;
-        if (connection === "SUBSCRIBED") {
-          report("실시간 업데이트 연결됨");
-          void refresh();
-        }
-        if (connection === "CHANNEL_ERROR" || connection === "TIMED_OUT") report("실시간 연결이 불안정합니다.");
-      });
-      await refresh();
+      await openWorkspace(data.user);
     } finally { button.disabled = false; }
   };
 
@@ -181,6 +197,7 @@ function start(db) {
     void refresh();
     void portal.refresh();
   });
+  void restoreLogin();
   db.auth.onAuthStateChange((event) => {
     if (event === "SIGNED_OUT" && activeUser) queueMicrotask(async () => {
       await closeWorkspace();
