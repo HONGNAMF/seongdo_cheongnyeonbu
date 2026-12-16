@@ -624,8 +624,9 @@ export function setupPortal(db) {
         ideas.className = "item";
         const manage = node("details");
         manage.append(node("summary", "분류 관리"), button("중메뉴 추가", () => changeCategory([], false)));
-        ideas.append(node("h3", meeting ? "회의록 내용" : "행사 내용"),
-          button("내용 추가", () => openItem({ kind: "일반 업무" }, item.id)), manage);
+        const addContent = button("내용 추가", () => openItem({ kind: "일반 업무" }, item.id));
+        addContent.id = "add-record-content";
+        ideas.append(node("h3", meeting ? "회의록 내용" : "행사 내용"), addContent, manage);
         for (const [category, groupsWithinCategory] of Object.entries(groups)) {
           const major = node("details");
           major.className = "item";
@@ -739,8 +740,14 @@ export function setupPortal(db) {
       } else {
         openItem(data);
       }
-      editReport("저장했습니다.");
+      const newRecord = !editTarget.id && ["주요 행사", "회의록"].includes(data.kind);
+      editReport(newRecord ? "저장했습니다. 내용 추가를 눌러 이어서 작성할 수 있습니다." : "저장했습니다.");
       await refresh();
+      if (newRecord && editor.open && edit?.id === data.id) {
+        const addContent = byId("add-record-content");
+        addContent?.scrollIntoView({ block: "nearest" });
+        addContent?.focus({ preventScroll: true });
+      }
     } finally {
       event.submitter.disabled = false;
     }
