@@ -118,6 +118,13 @@ function applyEventColor(element, color, textColor, opacity = 100) {
     element.style.removeProperty("--event-ink");
   }
 }
+function eventPriorityTag(item) {
+  if (item.kind !== "주요 행사" || !["중요", "긴급"].includes(item.event_priority)) return null;
+  const tag = node("span", item.event_priority);
+  tag.className = "event-priority";
+  tag.dataset.urgent = String(item.event_priority === "긴급");
+  return tag;
+}
 function report(message) { byId("portal-status").textContent = message; }
 function editReport(message) { byId("editor-status").textContent = message; }
 
@@ -174,6 +181,8 @@ export function setupPortal(db) {
     const open = button(item.title, () => openItem(item));
     open.className = "item-title";
     card.append(open);
+    const priority = eventPriorityTag(item);
+    if (priority) card.append(priority);
     const notes = [
       item.event_date && "행사 " + item.event_date,
       item.deadline && "마감 " + item.deadline + " · " + daysLabel(item.deadline),
@@ -382,7 +391,10 @@ export function setupPortal(db) {
         applyEventColor(row, item.event_color, item.event_text_color, item.event_opacity);
         const title = button(shortDate(item.event_date) + " · " + item.title, () => openItem(item));
         title.className = "item-title";
-        row.append(title, node("p", "마감일: " + (item.deadline ? shortDate(item.deadline) : "미정")));
+        row.append(title);
+        const priority = eventPriorityTag(item);
+        if (priority) row.append(priority);
+        row.append(node("p", "마감일: " + (item.deadline ? shortDate(item.deadline) : "미정")));
         if (item.notes) row.append(node("p", "비고: " + item.notes));
         section.append(row);
       }
@@ -447,7 +459,9 @@ export function setupPortal(db) {
   }
 
   function buildTemplate(details = {}) {
-    byId("event-color-fields").hidden = form.elements.kind.value !== "주요 행사";
+    const eventType = form.elements.kind.value === "주요 행사";
+    byId("event-color-fields").hidden = !eventType;
+    byId("event-priority-field").hidden = !eventType;
     const template = templates[form.elements.kind.value] || [];
     const fields = template.map(([key, title, type]) => {
       const label = node("label", title);
@@ -549,6 +563,7 @@ export function setupPortal(db) {
       form.elements[field].value = edit[field] ?? "";
     }
     form.elements.done.checked = Boolean(edit.done);
+    form.elements.event_priority.value = edit.event_priority || "보통";
     form.elements.use_event_color.checked = Boolean(edit.event_color);
     form.elements.event_color.value = edit.event_color || "#245541";
     form.elements.use_event_text_color.checked = Boolean(edit.event_text_color);
@@ -778,6 +793,7 @@ export function setupPortal(db) {
       event_color: values.kind === "주요 행사" && form.elements.use_event_color.checked ? values.event_color : null,
       event_text_color: values.kind === "주요 행사" && form.elements.use_event_text_color.checked ? values.event_text_color : null,
       event_opacity: values.kind === "주요 행사" ? 100 - Number(values.event_transparency) : 100,
+      event_priority: values.kind === "주요 행사" ? values.event_priority : "보통",
       details: editTarget.details?.mission_category ? {
         ...formDetails(), mission_category: editTarget.details.mission_category,
         mission_subcategory: editTarget.details.mission_subcategory

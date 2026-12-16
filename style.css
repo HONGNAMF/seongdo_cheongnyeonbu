@@ -140,3 +140,6 @@ html[data-site-text] :is(input, textarea)::placeholder { color: inherit; opacity
 
 .event-order-actions { margin-top: 7px; }
 .event-order-actions button { min-height: 34px; padding: 4px 9px; font-size: .85rem; }
+
+.event-priority { display: inline-block; margin-inline-start: 7px; border: 1px solid currentColor; border-radius: 5px; padding: 0 5px; font-size: .72rem; font-weight: 700; }
+.event-priority[data-urgent="true"] { border-width: 2px; }
