@@ -195,35 +195,33 @@ export function setupPortal(db) {
 
   function renderYear(rows) {
     if (!year.validity.valid || !year.value) return;
-    const sections = Array.from({ length: 12 }, (_, index) => {
-      const key = year.value + "-" + String(index + 1).padStart(2, "0");
+    const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
+    const shortDate = (value) => {
+      const [, monthNumber, day] = value.split("-").map(Number);
+      const weekday = weekdays[new Date(value + "T00:00:00Z").getUTCDay()];
+      return monthNumber + "/" + day + " (" + weekday + ")";
+    };
+    const sections = [];
+    for (let index = 1; index <= 12; index++) {
+      const key = year.value + "-" + String(index).padStart(2, "0");
       const records = rows.filter((item) => monthOf(item.event_date) === key).sort(itemOrder);
+      if (!records.length) continue;
       const section = node("section");
       section.className = "year-month";
-      const heading = node("h3", monthName(key));
-      section.append(heading);
-      const grid = node("div");
-      grid.className = "year-calendar";
-      const date = monthDate(key);
-      const last = new Date(Date.UTC(date.getUTCFullYear(), index + 1, 0)).getUTCDate();
-      grid.append(...["일", "월", "화", "수", "목", "금", "토"].map((day) => node("strong", day)));
-      for (let day = 0; day < date.getUTCDay(); day++) grid.append(node("span"));
-      for (let day = 1; day <= last; day++) {
-        const current = key + "-" + String(day).padStart(2, "0");
-        const matches = records.filter((item) => item.event_date === current);
-        const cell = matches.length ? button(String(day), () => {
-          month.value = key;
-          renderMonth(scheduled());
-          byId("month-caption").scrollIntoView({ block: "nearest" });
-        }) : node("span", String(day));
-        if (matches.length) cell.setAttribute("aria-label", current + " · " + matches.map((item) => item.title).join(", "));
-        grid.append(cell);
+      section.style.gridColumn = "1 / -1";
+      section.append(node("h3", index + "월"));
+      for (const item of records) {
+        const row = node("article");
+        row.className = "item";
+        const title = button(shortDate(item.event_date) + " · " + item.title, () => openItem(item));
+        title.className = "item-title";
+        row.append(title, node("p", "마감일: " + (item.deadline ? shortDate(item.deadline) : "미정")));
+        if (item.notes) row.append(node("p", "비고: " + item.notes));
+        section.append(row);
       }
-      section.append(grid);
-      for (const item of records) section.append(itemCard(item, true));
-      return section;
-    });
-    byId("year-list").replaceChildren(...sections);
+      sections.push(section);
+    }
+    byId("year-list").replaceChildren(...(sections.length ? sections : [node("p", "행사일이 확정된 일정이 없습니다.")]));
   }
   function moveMonth(offset) {
     if (!month.value) month.value = monthOf(todayInKorea());
