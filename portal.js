@@ -156,7 +156,7 @@ export function setupPortal(db) {
   eventPanel.className = "item";
   eventPanel.hidden = true;
   form.after(eventPanel);
-  const fieldLabels = { deadline: "준비 마감일", owner: "담당자", cost: "예상 비용(원)", done: "완료", notes: "비고" };
+  const fieldLabels = { deadline: "준비 마감일", owner: "담당자", done: "완료", notes: "비고", cost: "예상 비용(원)" };
   const fieldKeys = Object.keys(fieldLabels);
   const fieldAnchors = new Map(fieldKeys.map((key) => {
     const label = form.elements[key].closest("label");
@@ -850,7 +850,11 @@ export function setupPortal(db) {
       const tasks = node("div");
       const children = items.filter((row) => row.parent_id === item.id);
       {
-        tasks.append(...[...children].sort(itemOrder).map((task) => checklistEntry(task, item.id)));
+        const recruiting = (task) => !task.done && [task.title, task.details?.mission_category, task.details?.mission_subcategory]
+          .some((value) => typeof value === "string" && /인원\s*취합/.test(value));
+        const checklist = [...children].sort((a, b) =>
+          Number(recruiting(b)) - Number(recruiting(a)) || Number(a.done) - Number(b.done) || itemOrder(a, b));
+        tasks.append(...checklist.map((task) => checklistEntry(task, item.id)));
       }
       if (children.length) related.prepend(tasks);
       {
