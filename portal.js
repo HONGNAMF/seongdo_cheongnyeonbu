@@ -129,6 +129,9 @@ export function setupPortal(db) {
   let design = baseDesign;
   let admin = false;
   let activeMenu = null;
+  let eventOrder = null;
+  let arrangingEvents = false;
+  let movingEvent = false;
   let signedIn = false;
   let edit = null;
   let refreshCount = 0;
@@ -236,6 +239,55 @@ export function setupPortal(db) {
     listAt(byId("month-list"), rows.filter((item) => inMonth(item, month.value)));
   }
   function scheduled() { return items.filter((item) => item.kind !== "메모" && item.kind !== "게시글"); }
+  function renderEvents(rows = scheduled()) {
+    const root = byId("events");
+    const slots = new Map((eventOrder?.event_ids || []).map((id, index) => [id, index]));
+    const records = rows.filter((entry) => entry.kind === "주요 행사")
+      .sort((a, b) => (slots.get(a.id) ?? Infinity) - (slots.get(b.id) ?? Infinity) || itemOrder(a, b));
+    const toggle = byId("event-order-toggle");
+    toggle.disabled = !eventOrder || records.length < 2;
+    if (toggle.disabled) arrangingEvents = false;
+    toggle.setAttribute("aria-pressed", String(arrangingEvents));
+    toggle.textContent = arrangingEvents ? "순서 변경 완료" : "순서 변경";
+    const cards = records.map((item, index) => {
+      const card = itemCard(item, true);
+      if (!arrangingEvents) return card;
+      const controls = node("div");
+      controls.className = "toolbar event-order-actions";
+      for (const [label, offset] of [["위로", -1], ["아래로", 1]]) {
+        const arrow = button(label, async () => {
+          if (movingEvent || !eventOrder) return;
+          const ids = records.map((row) => row.id);
+          [ids[index], ids[index + offset]] = [ids[index + offset], ids[index]];
+          movingEvent = true;
+          try {
+            const { data, error } = await db.from("portal_home_event_order")
+              .update({ event_ids: ids }).eq("id", 1).eq("version", eventOrder.version).select().maybeSingle();
+            if (error || !data) {
+              report("순서를 저장하지 못했습니다. 최신 배열을 다시 불러옵니다.");
+              await refresh();
+              return;
+            }
+            if (!eventOrder || data.version >= eventOrder.version) eventOrder = data;
+            renderEvents();
+            report("행사 순서를 저장했습니다.");
+          } finally {
+            movingEvent = false;
+          }
+        });
+        arrow.disabled = index + offset < 0 || index + offset >= records.length;
+        arrow.setAttribute("aria-label", item.title + " " + label + " 이동");
+        controls.append(arrow);
+      }
+      card.append(controls);
+      return card;
+    });
+    root.replaceChildren(...(cards.length ? cards : [node("p", "등록된 행사가 없습니다.")]));
+  }
+  byId("event-order-toggle").onclick = () => {
+    arrangingEvents = !arrangingEvents;
+    renderEvents();
+  };
   function renderHome() {
     const rows = scheduled();
     const today = todayInKorea();
@@ -244,7 +296,7 @@ export function setupPortal(db) {
     listAt(byId("week-list"), rows.filter((item) => dueInWeek(item.event_date) || dueInWeek(item.deadline)), true);
     listAt(byId("attention"), rows.filter((item) => !item.done && (!item.owner.trim() || (item.deadline && item.deadline < today))), true);
     listAt(byId("undated"), rows.filter((item) => item.kind === "일반 업무" && !item.done && !item.deadline), true);
-    listAt(byId("events"), rows.filter((item) => item.kind === "주요 행사"), true);
+    renderEvents(rows);
     listAt(byId("meeting-list"), rows.filter((item) => item.kind === "회의록"), true);
     const memos = items.filter((item) => item.kind === "메모").map((item) => {
       const row = node("article", item.title);
@@ -374,7 +426,8 @@ export function setupPortal(db) {
     const result = await Promise.all([
       allRows("portal_items", { activeOnly: true }),
       allRows("portal_files"),
-      db.from("portal_design").select("*").eq("id", 1).maybeSingle()
+      db.from("portal_design").select("*").eq("id", 1).maybeSingle(),
+      db.from("portal_home_event_order").select("*").eq("id", 1).maybeSingle()
     ]);
     if (current !== refreshCount || !session) return;
     if (result.slice(0, 2).some((entry) => entry.error)) {
@@ -384,6 +437,8 @@ export function setupPortal(db) {
     items = result[0].data;
     files = result[1].data.sort((a, b) => a.name.localeCompare(b.name, "ko"));
     design = result[2].data || baseDesign;
+    const refreshedOrder = result[3].data;
+    if (refreshedOrder && (!eventOrder || refreshedOrder.version >= eventOrder.version)) eventOrder = refreshedOrder;
     renderMenu();
     renderMenuSettings();
     renderHome();
@@ -1145,7 +1200,7 @@ export function setupPortal(db) {
     const trigger = event.currentTarget;
     trigger.disabled = true;
     const reportBackup = (value) => { if (session === active) report(value); };
-    const tables = ["portal_items", "portal_files", "portal_design", "care_records", "officers"];
+    const tables = ["portal_items", "portal_files", "portal_design", "portal_home_event_order", "care_records", "officers"];
     try {
       reportBackup("운영 데이터를 백업하고 있습니다.");
       const checked = await db.from("portal_admins").select("user_id").eq("user_id", active).maybeSingle();
@@ -1209,7 +1264,7 @@ export function setupPortal(db) {
       admin = Boolean(data);
       byId("admin-settings").hidden = !admin;
       channel = db.channel("youth-portal-" + crypto.randomUUID());
-      for (const table of ["portal_items", "portal_files", "portal_design"]) {
+      for (const table of ["portal_items", "portal_files", "portal_design", "portal_home_event_order"]) {
         channel.on("postgres_changes", { event: "*", schema: "public", table }, refresh);
       }
       channel.subscribe((state) => {
@@ -1241,6 +1296,8 @@ export function setupPortal(db) {
       byId("menu-form").reset();
       byId("menu-settings").replaceChildren();
       activeMenu = null;
+      eventOrder = null;
+      arrangingEvents = false;
       byId("archive-add").querySelector("form").reset();
       byId("memo-form").reset();
       byId("file-search").value = "";

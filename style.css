@@ -137,3 +137,6 @@ html[data-site-text] :is(input, textarea)::placeholder { color: inherit; opacity
 #event-color-fields input[type="color"] { width: 42px; height: 29px; padding: 2px; border-radius: 5px; }
 #event-color-fields label:last-child { grid-column: 1 / -1; }
 #event-color-fields input[type="range"] { width: 110px; max-width: 100%; padding: 0; }
+
+.event-order-actions { margin-top: 7px; }
+.event-order-actions button { min-height: 34px; padding: 4px 9px; font-size: .85rem; }
