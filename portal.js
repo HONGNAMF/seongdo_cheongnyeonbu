@@ -167,10 +167,13 @@ export function setupPortal(db) {
     return [key, { label, anchor }];
   }));
   const orderedFields = node("div");
-  orderedFields.className = "grid";
+  orderedFields.className = "ordered-event-fields";
   const fieldSettings = node("details");
   fieldSettings.className = "item";
-  form.elements.kind.closest(".grid").after(orderedFields, fieldSettings);
+  const editorGrid = form.elements.kind.closest(".grid");
+  editorGrid.classList.add("record-field-grid");
+  editorGrid.append(orderedFields);
+  editorGrid.after(fieldSettings);
 
   function fieldOrder(saved) {
     const preferred = Array.isArray(saved) ? saved.filter((key) => fieldKeys.includes(key)) : [];
@@ -178,6 +181,7 @@ export function setupPortal(db) {
   }
   function renderFieldSettings() {
     const isEvent = form.elements.kind.value === "주요 행사";
+    editorGrid.classList.toggle("event-field-grid", isEvent);
     orderedFields.hidden = !isEvent;
     fieldSettings.hidden = !isEvent;
     if (!isEvent) {

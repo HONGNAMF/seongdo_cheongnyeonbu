@@ -149,3 +149,12 @@ html[data-site-text] :is(input, textarea)::placeholder { color: inherit; opacity
 .detail-table-scroll table { border-collapse: collapse; width: 100%; }
 .detail-table-scroll :is(th, td) { border: 1px solid var(--line); padding: 6px; min-width: 110px; text-align: left; }
 .detail-table-scroll :is(th, td) button { min-height: 28px; margin-top: 4px; font-size: .75rem; padding: 2px 6px; }
+
+#item-form .ordered-event-fields { display: contents; }
+#item-form .event-field-grid { align-items: start; row-gap: 8px; }
+#item-form .event-field-grid > label,
+#item-form .ordered-event-fields > label { margin: 0; }
+#item-form .ordered-event-fields > .checkbox { align-self: start; padding-block-start: 8px; }
+@media (max-width: 520px) {
+  #item-form .event-field-grid { grid-template-columns: minmax(0, 1fr); }
+}
