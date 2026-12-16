@@ -95,6 +95,12 @@ function button(text, action) {
   element.onclick = action;
   return element;
 }
+function applyEventColor(element, color) {
+  const active = typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color);
+  element.classList.toggle("event-colored", active);
+  if (active) element.style.setProperty("--event-color", color);
+  else element.style.removeProperty("--event-color");
+}
 function report(message) { byId("portal-status").textContent = message; }
 function editReport(message) { byId("editor-status").textContent = message; }
 
@@ -144,6 +150,7 @@ export function setupPortal(db) {
   function itemCard(item, compact = false) {
     const card = node("article");
     card.className = "item";
+    applyEventColor(card, item.event_color);
     const open = button(item.title, () => openItem(item));
     open.className = "item-title";
     card.append(open);
@@ -175,7 +182,9 @@ export function setupPortal(db) {
       cell.className = "calendar-day";
       cell.append(node("span", String(day)));
       for (const item of rows.filter((row) => row.event_date === month.value + "-" + String(day).padStart(2, "0"))) {
-        cell.append(button(item.title, () => openItem(item)));
+        const entry = button(item.title, () => openItem(item));
+        applyEventColor(entry, item.event_color);
+        cell.append(entry);
       }
       cells.push(cell);
     }
@@ -193,6 +202,7 @@ export function setupPortal(db) {
     listAt(byId("attention"), rows.filter((item) => !item.done && (!item.owner.trim() || (item.deadline && item.deadline < today))), true);
     listAt(byId("undated"), rows.filter((item) => item.kind === "일반 업무" && !item.done && !item.deadline), true);
     listAt(byId("events"), rows.filter((item) => item.kind === "주요 행사" && item.title !== "일본선교"), true);
+    applyEventColor(byId("mission"), rows.find((item) => item.source_id === japanMissionSource)?.event_color);
     listAt(byId("meeting-list"), rows.filter((item) => item.kind === "회의록"), true);
     const memos = items.filter((item) => item.kind === "메모").map((item) => {
       const row = node("article", item.title);
@@ -274,6 +284,7 @@ export function setupPortal(db) {
       for (const item of records) {
         const row = node("article");
         row.className = "item";
+        applyEventColor(row, item.event_color);
         const title = button(shortDate(item.event_date) + " · " + item.title, () => openItem(item));
         title.className = "item-title";
         row.append(title, node("p", "마감일: " + (item.deadline ? shortDate(item.deadline) : "미정")));
@@ -344,6 +355,7 @@ export function setupPortal(db) {
   }
 
   function buildTemplate(details = {}) {
+    byId("event-color-fields").hidden = form.elements.kind.value !== "주요 행사";
     const template = edit?.source_id === japanMissionSource ? [] : templates[form.elements.kind.value] || [];
     const fields = template.map(([key, title, type]) => {
       const label = node("label", title);
@@ -445,6 +457,8 @@ export function setupPortal(db) {
       form.elements[field].value = edit[field] ?? "";
     }
     form.elements.done.checked = Boolean(edit.done);
+    form.elements.use_event_color.checked = Boolean(edit.event_color);
+    form.elements.event_color.value = edit.event_color || "#245541";
     buildTemplate(edit.details);
     renderEventDetails(edit);
     renderRelated();
@@ -685,6 +699,7 @@ export function setupPortal(db) {
       title: values.title.trim(), kind: values.kind, event_date: values.event_date || null,
       deadline: values.deadline || null, owner: values.owner.trim(), notes: values.notes.trim(),
       cost: values.cost === "" ? null : Number(values.cost), done: form.elements.done.checked,
+      event_color: values.kind === "주요 행사" && form.elements.use_event_color.checked ? values.event_color : null,
       details: editTarget.details?.mission_category ? {
         ...formDetails(), mission_category: editTarget.details.mission_category,
         mission_subcategory: editTarget.details.mission_subcategory
@@ -696,7 +711,7 @@ export function setupPortal(db) {
     if (editTarget.id && ((editTarget.kind === "주요 행사" && payload.kind === "주요 행사") ||
       (isEventTask(editTarget) && payload.kind === "일반 업무"))) delete payload.details;
     if (editTarget.source_id === japanMissionSource) {
-      payload = { done: payload.done };
+      payload = { done: payload.done, event_color: payload.event_color };
     }
     const table = db.from("portal_items");
     event.submitter.disabled = true;
