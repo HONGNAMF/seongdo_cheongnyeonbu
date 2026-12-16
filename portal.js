@@ -65,6 +65,7 @@ export function setupPortal(db) {
   let channel;
   let design = baseDesign;
   let admin = false;
+  let signedIn = false;
   let edit = null;
   let refreshCount = 0;
   let photoTask = 0;
@@ -79,6 +80,11 @@ export function setupPortal(db) {
   const bucket = db.storage.from("youth-private");
 
   function page(id) {
+    if (id === "care" && !signedIn) {
+      id = "settings";
+      report("안부 연락과 연락처는 임원 로그인 후 열 수 있습니다.");
+    }
+    document.dispatchEvent(new CustomEvent("portal-page", { detail: id }));
     document.querySelectorAll("[data-view]").forEach((view) => { view.hidden = view.id !== id; });
     if (id === "board") renderBoard();
     document.querySelectorAll("[data-page]").forEach((tab) => {
@@ -250,13 +256,13 @@ export function setupPortal(db) {
       db.from("portal_design").select("*").eq("id", 1).maybeSingle()
     ]);
     if (current !== refreshCount || !session) return;
-    if (result.some((entry) => entry.error) || !result[2].data) {
+    if (result.slice(0, 2).some((entry) => entry.error)) {
       report("공유 자료를 불러오지 못했습니다. 임원 권한과 연결 상태를 확인해 주세요.");
       return;
     }
     items = result[0].data;
     files = result[1].data.sort((a, b) => a.name.localeCompare(b.name, "ko"));
-    design = result[2].data;
+    design = result[2].data || baseDesign;
     renderHome();
     if (editor.open && edit?.id) renderRelated();
     void applyDesign();
@@ -492,12 +498,12 @@ export function setupPortal(db) {
       event.submitter.disabled = true;
       try {
         for (const file of additions) {
-          const path = await uploadFile(file, "files");
+          const path = await uploadFile(file, "open");
           paths.push(path);
           rows.push({ item_id: itemId, name: file.name, path });
         }
         if (link) rows.push({ item_id: itemId, name: attach.elements.label.value.trim() || new URL(link).hostname, link });
-        const { error } = await db.from("portal_files").insert(rows.map((row) => ({ path: null, link: null, ...row })));
+        const { error } = await db.from("portal_files").insert(rows.map((row) => ({ path: null, link: null, is_public: true, ...row })));
         if (error) throw error;
         attach.reset();
         message("첨부자료를 저장했습니다.");
@@ -568,7 +574,7 @@ export function setupPortal(db) {
     const values = design;
     const request = ++photoTask;
     let photo;
-    if (session && values.mode === "photo" && values.banner_path) {
+    if (signedIn && values.mode === "photo" && values.banner_path) {
       const { data } = await bucket.download(values.banner_path);
       if (request !== photoTask || !session) return;
       if (data) photo = URL.createObjectURL(data);
@@ -707,7 +713,7 @@ export function setupPortal(db) {
       let bytes = archive["data.json"].byteLength;
       for (const path of paths) {
         if (!session || session !== active) return;
-        if (!/^(files|banners)\/[a-f0-9-]+\.[a-z0-9]+$/i.test(path)) throw new Error("invalid object path");
+        if (!/^(files|banners|open)\/[a-f0-9-]+\.[a-z0-9]+$/i.test(path)) throw new Error("invalid object path");
         reportBackup("비공개 파일 백업 " + (completed + 1) + " / " + paths.size);
         const result = await bucket.download(path);
         if (result.error) throw new Error("file read failed");
@@ -742,14 +748,17 @@ export function setupPortal(db) {
   if (Number(month.value.slice(0, 4)) < 2027) month.value = "2027-01";
   return {
     async open(user) {
-      session = user.id;
+      const previous = channel;
+      if (previous) void db.removeChannel(previous);
+      signedIn = Boolean(user);
+      session = user?.id || "guest";
       page("home");
       const active = session;
-      const { data } = await db.from("portal_admins").select("user_id").eq("user_id", user.id).maybeSingle();
+      const { data } = user ? await db.from("portal_admins").select("user_id").eq("user_id", user.id).maybeSingle() : {};
       if (session !== active) return;
       admin = Boolean(data);
       byId("admin-settings").hidden = !admin;
-      channel = db.channel("youth-portal");
+      channel = db.channel("youth-portal-" + crypto.randomUUID());
       for (const table of ["portal_items", "portal_files", "portal_design"]) {
         channel.on("postgres_changes", { event: "*", schema: "public", table }, refresh);
       }
@@ -766,6 +775,7 @@ export function setupPortal(db) {
     },
     close() {
       session = null;
+      signedIn = false;
       admin = false;
       refreshCount++;
       previewCounter++;

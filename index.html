@@ -4,9 +4,9 @@
 <body><main>
 <header id="banner" class="banner" data-mode="default"><div><h1 id="site-title">성도교회 2027 청년부</h1><p id="site-intro">일정과 준비 업무를 함께 관리합니다.</p></div></header>
 <p id="status" role="status" aria-live="polite"></p>
-<form id="login" class="panel"><h2>임원 로그인</h2><label>이메일<input name="email" type="email" autocomplete="username" required></label><label>비밀번호<input name="password" type="password" autocomplete="current-password" required></label><button>로그인</button></form>
-<div id="workspace" hidden>
-<nav class="toolbar" aria-label="임원 메뉴"><button type="button" data-page="home">홈</button><button type="button" data-page="care">안부와 선물</button><button type="button" data-page="board">게시판</button><button type="button" data-page="settings">설정</button><button id="logout" type="button">로그아웃</button></nav>
+
+<div id="workspace">
+<nav class="toolbar" aria-label="임원 메뉴"><button type="button" data-page="home">홈</button><button type="button" data-page="care">안부와 선물</button><button type="button" data-page="board">게시판</button><button type="button" data-page="locked">비밀번호 글·파일</button><button type="button" data-page="settings">설정</button><button id="logout" type="button" hidden>로그아웃</button></nav>
 <p id="portal-status" role="status"></p>
 <div id="home" data-view>
 <section class="panel"><h2>행사</h2><div class="toolbar"><button id="mission" type="button">일본선교</button><button id="meetings" type="button">회의록</button><button data-new="주요 행사" type="button">새 행사</button><button data-new="회의록" type="button">새 회의록</button></div><div id="events"></div><div id="meeting-list" hidden></div></section>
@@ -30,7 +30,27 @@
 <label>상태<select name="state"><option>준비 중</option><option>연락 완료</option><option>전달 완료</option></select></label>
 <label>비고<textarea name="notes" maxlength="2000"></textarea></label></div><button>저장</button> <button id="cancel" type="button" hidden>편집 취소</button></form>
 <h2>공유 목록</h2><div id="records"></div></section>
-<section id="settings" data-view class="panel" hidden><h2>설정</h2><details><summary>계정 설정</summary><form id="password"><label>현재 비밀번호<input name="current" type="password" autocomplete="current-password" required></label><label>새 비밀번호<input name="next" type="password" autocomplete="new-password" minlength="12" required></label><button>비밀번호 변경</button></form></details><div id="admin-settings" hidden><h3>화면 꾸미기</h3>
+<section id="locked" data-view class="panel" hidden>
+<h2>비밀번호 글·파일</h2>
+<button id="lock-new" type="button">새 비밀번호 글</button>
+<div id="locked-list"></div>
+<p id="lock-status" role="status"></p>
+<form id="lock-create" hidden>
+<label>공개 제목<input name="label" maxlength="100" required></label>
+<label>비밀번호 입력 후 보이는 내용<textarea name="body" maxlength="20000"></textarea></label>
+<label>비공개 파일<input name="file" type="file"></label>
+<label>잠금 비밀번호<input name="password" type="password" minlength="14" maxlength="256" required autocomplete="new-password"></label>
+<p>비밀번호는 14자 이상입니다. 공개 제목에는 개인정보를 쓰지 마세요.</p>
+<button>잠금 글 저장</button></form>
+<form id="lock-unlock" hidden>
+<label>잠금 비밀번호<input name="password" type="password" required maxlength="256" autocomplete="off"></label>
+<button>내용 열기</button></form>
+<form id="lock-edit" hidden>
+<label>잠금 글 내용<textarea name="body" maxlength="20000"></textarea></label>
+<div id="lock-file"></div><label>교체할 파일<input name="file" type="file"></label>
+<button>잠금 글 수정 저장</button><button id="lock-close" type="button">잠그기</button></form>
+</section>
+<section id="settings" data-view class="panel" hidden><h2>설정</h2><form id="login" class="panel"><h2>임원 로그인</h2><label>이메일<input name="email" type="email" autocomplete="username" required></label><label>비밀번호<input name="password" type="password" autocomplete="current-password" required></label><button>로그인</button></form><details><summary>계정 설정</summary><form id="password"><label>현재 비밀번호<input name="current" type="password" autocomplete="current-password" required></label><label>새 비밀번호<input name="next" type="password" autocomplete="new-password" minlength="12" required></label><button>비밀번호 변경</button></form></details><div id="admin-settings" hidden><h3>화면 꾸미기</h3>
 <form id="theme-form">
 <label>제목<input name="title" maxlength="80" required></label><label>소개 문구<input name="intro" maxlength="200"></label>
 <div class="grid"><label>배경색<input name="background" type="color"></label><label>강조색<input name="accent" type="color"></label>

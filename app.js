@@ -2,11 +2,11 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { url, publishableKey } from "./config.js";
 import { daysLabel } from "./dates.js";
 import { setupPortal } from "./portal.js";
+import { setupPasswordPosts } from "./password-posts.js";
 
 const byId = (id) => document.getElementById(id);
 const status = byId("status");
 const login = byId("login");
-const workspace = byId("workspace");
 const form = byId("entry");
 const records = byId("records");
 const fields = ["name", "phone", "owner", "deadline", "starts", "ends", "state", "notes"];
@@ -25,6 +25,9 @@ if (!url || !publishableKey) {
 
 function start(db) {
   const portal = setupPortal(db);
+  setupPasswordPosts(db);
+  void portal.open(null);
+  byId("password").closest("details").hidden = true;
   let refreshNumber = 0;
   function resetForm() {
     editing = null;
@@ -69,7 +72,8 @@ function start(db) {
     generation++;
     activeUser = null;
     portal.close();
-    workspace.hidden = true;
+    byId("logout").hidden = true;
+    byId("password").closest("details").hidden = true;
     login.hidden = false;
     records.replaceChildren();
     resetForm();
@@ -99,7 +103,8 @@ function start(db) {
       }
       activeUser = data.user;
       login.hidden = true;
-      workspace.hidden = false;
+      byId("logout").hidden = false;
+      byId("password").closest("details").hidden = false;
       report("공유 목록에 연결 중입니다.");
       void portal.open(activeUser);
       channel = db.channel("care-records").on("postgres_changes", {
@@ -119,6 +124,7 @@ function start(db) {
   byId("logout").onclick = async () => {
     await closeWorkspace();
     await db.auth.signOut({ scope: "local" });
+    void portal.open(null);
     report("로그아웃했습니다.");
   };
   byId("cancel").onclick = resetForm;
@@ -168,6 +174,7 @@ function start(db) {
     if (!membership.data) {
       await closeWorkspace();
       await db.auth.signOut({ scope: "local" });
+      void portal.open(null);
       report("이 계정의 임원 권한이 회수되었습니다.");
       return;
     }
@@ -175,6 +182,9 @@ function start(db) {
     void portal.refresh();
   });
   db.auth.onAuthStateChange((event) => {
-    if (event === "SIGNED_OUT" && activeUser) queueMicrotask(() => void closeWorkspace());
+    if (event === "SIGNED_OUT" && activeUser) queueMicrotask(async () => {
+      await closeWorkspace();
+      await portal.open(null);
+    });
   });
 }
