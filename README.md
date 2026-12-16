@@ -21,6 +21,7 @@
 7. `supabase/weather.sql` — 관리자 수동 날씨 장식
 8. `supabase/private-cutover.sql` — 이전 공개 일정의 보관 처리
 9. `supabase/open-portal.sql`, `supabase/password-edit.sql`, `supabase/password-publication.sql`, `supabase/open-theme.sql` — 공개 일정과 비밀번호 글
+10. `supabase/password-officer-read.sql` — 승인된 임원의 잠금 글 열람
 
 Authentication 설정에서 공개 회원가입을 끕니다. 사용자에게는 고유 이메일과 비밀번호를 사용하도록 하고 테스트 계정도 서로 다른 이메일을 사용합니다.
 
@@ -53,4 +54,4 @@ insert into public.portal_admins (user_id) values ('관리자-사용자-UUID') o
 
 ## 비밀번호 글과 파일
 
-**비밀번호 글·파일 → 새 비밀번호 글**에서 공개 제목을 작성한 후 내용과 최대 4MB 파일을 잠글 수 있습니다. 사이트는 본문, 파일명, 파일 내용을 브라우저에서 암호화한 뒤 Supabase에 저장합니다. 동일한 비밀번호로 다른 기기에서도 열고 수정할 수 있습니다. 서버에서 비밀번호를 복구할 수 없으므로 저장 시 14자 이상을 사용하세요. 제목은 공개됩니다. 이 기능으로 저장한 데이터는 브라우저의 일반 운영 ZIP과 별도로 Supabase 전체 데이터베이스 백업에 포함됩니다.
+**비밀번호 글·파일 → 새 비밀번호 글**에서 공개 제목을 작성한 후 내용과 최대 4MB 파일을 잠글 수 있습니다. 일반 접속용 본문·첨부는 브라우저에서 암호화해 저장합니다. 승인된 임원용 사본은 Supabase의 별도 RLS 테이블에 저장되며, 임원은 비밀번호 없이 읽을 수 있습니다. 동일한 비밀번호로 다른 기기에서도 열고 수정할 수 있습니다. 서버에서 비밀번호를 복구할 수 없으므로 저장 시 14자 이상을 사용하세요. 제목은 공개됩니다. 이 기능으로 저장한 데이터는 브라우저의 일반 운영 ZIP과 별도로 Supabase 전체 데이터베이스 백업에 포함됩니다.

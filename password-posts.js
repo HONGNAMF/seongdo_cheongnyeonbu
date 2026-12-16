@@ -61,6 +61,7 @@ export function setupPasswordPosts(db) {
   const unlock = byId("lock-unlock");
   const edit = byId("lock-edit");
   const status = byId("lock-status");
+  const editSubmit = edit.querySelector('button:not([type])');
   let selection = null;
   let opened = null;
   let generation = 0;
@@ -73,23 +74,58 @@ export function setupPasswordPosts(db) {
       form.reset();
     }
     byId("lock-file").replaceChildren();
+    edit.elements.body.readOnly = false;
+    edit.elements.file.closest("label").hidden = false;
+    editSubmit.hidden = false;
     status.textContent = "";
   }
   async function refresh() {
     const { data, error } = await db.from("password_posts")
-      .select("id,label,created_at").order("created_at", { ascending: false });
+      .select("id,label,created_at,version").order("created_at", { ascending: false });
     if (error || byId("locked").hidden) return;
     byId("locked-list").replaceChildren(...data.map((post) => {
       const row = document.createElement("article");
       row.className = "item";
-      row.append(button(post.label, () => {
-        close();
-        selection = post.id;
-        unlock.hidden = false;
-        unlock.elements.password.focus();
-      }));
+      row.append(button(post.label, () => void openPost(post)));
       return row;
     }));
+  }
+  async function openPost(post) {
+    close();
+    selection = post.id;
+    const current = generation;
+    const { data: auth } = await db.auth.getSession();
+    if (current !== generation) return;
+    if (auth?.session) {
+      const { data } = await db.from("password_post_officer_copies").select("payload")
+        .eq("post_id", post.id).eq("version", post.version).maybeSingle();
+      if (current !== generation) return;
+      if (data) {
+        const value = data.payload;
+        edit.hidden = false;
+        edit.elements.body.value = value.body || "";
+        edit.elements.body.readOnly = true;
+        edit.elements.file.closest("label").hidden = true;
+        editSubmit.hidden = true;
+        const actions = [];
+        if (value.file) actions.push(button(value.file.name, () => download(value.file)));
+        actions.push(button("비밀번호로 수정", () => {
+          edit.hidden = true;
+          edit.elements.body.value = "";
+          byId("lock-file").replaceChildren();
+          edit.elements.body.readOnly = false;
+          edit.elements.file.closest("label").hidden = false;
+          editSubmit.hidden = false;
+          unlock.hidden = false;
+          unlock.elements.password.focus();
+        }));
+        byId("lock-file").replaceChildren(...actions);
+        status.textContent = "임원 권한으로 열었습니다.";
+        return;
+      }
+    }
+    unlock.hidden = false;
+    unlock.elements.password.focus();
   }
   byId("lock-new").onclick = () => {
     close();
@@ -114,11 +150,13 @@ export function setupPasswordPosts(db) {
       if (!body.trim() && !file) { status.textContent = "내용 또는 파일을 넣어 주세요."; return; }
       const salt = crypto.getRandomValues(new Uint8Array(16));
       const credentials = await derive(create.elements.password.value, salt);
-      const content = await encrypt(credentials.key, { body, file });
+      const value = { body, file };
+      const content = await encrypt(credentials.key, value);
       const editHash = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", credentials.proof)));
       if (current !== generation) return;
-      const { error } = await db.from("password_posts").insert({
-        label: create.elements.label.value.trim(), salt: hex(salt), content, edit_hash: editHash
+      const { error } = await db.rpc("save_password_post", {
+        post_label: create.elements.label.value.trim(), post_salt: hex(salt),
+        post_content: content, post_hash: editHash, officer_payload: value
       });
       if (error) throw new Error("write");
       if (current !== generation) return;
@@ -165,8 +203,9 @@ export function setupPasswordPosts(db) {
       const value = { body: edit.elements.body.value, file };
       const content = await encrypt(target.credentials.key, value);
       if (opened !== target) return;
-      const { data, error } = await db.rpc("update_password_post", {
-        item_id: target.id, last_version: target.version, proof: hex(target.credentials.proof), new_content: content
+      const { data, error } = await db.rpc("edit_password_post", {
+        item_id: target.id, last_version: target.version, proof: hex(target.credentials.proof),
+        new_content: content, officer_payload: value
       });
       if (opened !== target) return;
       if (error) throw new Error("write");
