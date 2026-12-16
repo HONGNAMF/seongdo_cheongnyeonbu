@@ -539,7 +539,7 @@ export function setupPortal(db) {
         });
         tasks.append(...(checklist.length ? checklist : [node("p", "등록된 준비 업무가 없습니다.")]));
       }
-      related.append(tasks, button(meeting ? "후속 업무 등록" : "준비 업무 등록", () => openItem({ kind: "일반 업무" }, item.id)));
+      related.append(tasks);
       {
         const defaultGroups = item.source_id === japanMissionSource ? {
           "참가·공지": {
@@ -599,7 +599,10 @@ export function setupPortal(db) {
         related.prepend(progress);
         const ideas = node("section");
         ideas.className = "item";
-        ideas.append(node("h3", meeting ? "후속 업무 메뉴" : "행사 준비 메뉴"), button("중메뉴 추가", () => changeCategory([], false)));
+        const manage = node("details");
+        manage.append(node("summary", "분류 관리"), button("중메뉴 추가", () => changeCategory([], false)));
+        ideas.append(node("h3", meeting ? "회의록 내용" : "행사 내용"),
+          button("내용 추가", () => openItem({ kind: "일반 업무" }, item.id)), manage);
         for (const [category, groupsWithinCategory] of Object.entries(groups)) {
           const major = node("details");
           major.className = "item";
@@ -608,8 +611,18 @@ export function setupPortal(db) {
           major.open = expanded.has(major.dataset.category);
           const majorActions = node("div");
           majorActions.className = "toolbar";
-          majorActions.append(button("소메뉴 추가", () => changeCategory([category], false)),
+          const middleManagement = node("details");
+          const middleOptions = node("div");
+          middleOptions.className = "toolbar";
+          middleOptions.append(button("소메뉴 추가", () => changeCategory([category], false)),
             button("중메뉴 빼기", () => changeCategory([category], true)));
+          middleManagement.append(node("summary", "분류 관리"), middleOptions);
+          majorActions.append(button("내용 추가", () => openItem({
+            kind: "일반 업무", details: { mission_category: category, mission_subcategory: "" }
+          }, item.id)), middleManagement);
+          for (const task of existing.filter((row) => row.details.mission_category === category && !row.details.mission_subcategory)) {
+            majorActions.append(button(task.title + (task.done ? " · 완료" : " · 등록됨"), () => openItem(task)));
+          }
           major.append(node("summary", category), majorActions);
           for (const [subcategory, names] of Object.entries(groupsWithinCategory)) {
             const minor = node("details");
@@ -632,7 +645,7 @@ export function setupPortal(db) {
             }
             const actions = node("div");
             actions.className = "toolbar";
-            actions.append(button("이 소메뉴에 업무 추가", () => openItem({
+            actions.append(button("내용 추가", () => openItem({
               kind: "일반 업무", details: { mission_category: category, mission_subcategory: subcategory }
             }, item.id)), button("소메뉴 빼기", () => changeCategory([category, subcategory], true)));
             minor.append(options, actions);
