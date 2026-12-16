@@ -499,14 +499,15 @@ export function setupPortal(db) {
         if (!target || !confirm("‘" + target.title + "’ " + label + "를 삭제할까요?")) return;
         remove.disabled = true;
         try {
-          const { data, error } = await db.from("portal_items").delete()
-            .eq("id", target.id).eq("version", target.version).select("id").maybeSingle();
+          const { data, error } = await db.rpc("delete_portal_item", {
+            item_id: target.id, expected_version: target.version
+          });
           if (edit !== target) return;
-          if (error) {
-            editReport(error.code === "23503" ? "연결된 첨부자료 또는 하위 업무가 있어 삭제할 수 없습니다." : label + "를 삭제하지 못했습니다.");
+          if (error || data === "linked") {
+            editReport(data === "linked" ? "연결된 첨부자료 또는 하위 업무가 있어 삭제할 수 없습니다." : label + "를 삭제하지 못했습니다.");
             return;
           }
-          if (!data) {
+          if (data !== "deleted") {
             editReport("다른 사람이 먼저 수정했거나 삭제했습니다. 최신 기록을 다시 열어 주세요.");
             return;
           }
