@@ -125,3 +125,5 @@ html[data-site-text] :is(button[aria-pressed=false], .item-title, .attachments b
 html[data-site-text] :is(.banner, button.event-colored) { --local-text: #fff; }
 html[data-site-text] :is(.item.event-colored, .item.event-colored .item-title) { --local-text: var(--event-ink); }
 html[data-site-text] :is(input, textarea)::placeholder { color: inherit; opacity: .7; }
+
+.item.event-text-colored .item-title, html[data-site-text] :is(#workspace, #editor) .item.event-text-colored .item-title { color: var(--event-text-color); }
