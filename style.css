@@ -49,7 +49,6 @@ button[aria-pressed=false] { background: #e9eee7; color: var(--ink); }
 .calendar-day button { display: block; margin: 3px auto; font-size: .75rem; min-height: 28px; width: 100%; padding: 2px; overflow-wrap: anywhere; }
 summary { cursor: pointer; font-weight: 650; }
 details[open] > summary { margin-bottom: 8px; }
-#year-list details { border-top: 1px solid var(--line); padding: 7px 0; }
 dialog { border: 1px solid var(--line); border-radius: 16px; padding: 16px; width: min(calc(100% - 18px), 720px); max-height: 92dvh; background: var(--card); color: var(--ink); }
 dialog::backdrop { background: #1231259e; }
 dialog .toolbar { margin-bottom: 12px; }
@@ -103,3 +102,11 @@ dialog .toolbar { margin-bottom: 12px; }
 [data-weather="snow"] .weather-decoration span:nth-child(even) { font-size: .8em; }
 @keyframes banner-weather { from { translate: 5px -110px; opacity: 0; } 45% { opacity: .72; } to { translate: 0 0; opacity: .72; } }
 @media (prefers-reduced-motion: reduce) { .weather-decoration span { animation: none; } }
+
+#year-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.year-month { min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+.year-calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; font-size: .8rem; text-align: center; }
+.year-calendar > * { display: grid; place-items: center; min-height: 27px; padding: 0; }
+.year-calendar button { min-height: 30px; border-radius: 6px; }
+@media (max-width: 760px) { #year-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 420px) { #year-list { grid-template-columns: 1fr; } }

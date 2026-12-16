@@ -195,21 +195,35 @@ export function setupPortal(db) {
 
   function renderYear(rows) {
     if (!year.validity.valid || !year.value) return;
-    const itemsByMonth = byId("year-list");
-    const expanded = new Set([...itemsByMonth.querySelectorAll("details[open]")].map((item) => item.dataset.month));
     const sections = Array.from({ length: 12 }, (_, index) => {
       const key = year.value + "-" + String(index + 1).padStart(2, "0");
-      const records = rows.filter((item) => inMonth(item, key));
-      const section = node("details");
-      section.dataset.month = key;
-      section.open = expanded.has(key);
-      section.append(node("summary", (index + 1) + "월 (" + records.length + ")"));
-      const list = node("div");
-      listAt(list, records, true);
-      section.append(list);
+      const records = rows.filter((item) => inMonth(item, key)).sort(itemOrder);
+      const section = node("section");
+      section.className = "year-month";
+      const heading = node("h3", monthName(key));
+      section.append(heading);
+      const grid = node("div");
+      grid.className = "year-calendar";
+      const date = monthDate(key);
+      const last = new Date(Date.UTC(date.getUTCFullYear(), index + 1, 0)).getUTCDate();
+      grid.append(...["일", "월", "화", "수", "목", "금", "토"].map((day) => node("strong", day)));
+      for (let day = 0; day < date.getUTCDay(); day++) grid.append(node("span"));
+      for (let day = 1; day <= last; day++) {
+        const current = key + "-" + String(day).padStart(2, "0");
+        const matches = records.filter((item) => item.event_date === current || item.deadline === current);
+        const cell = matches.length ? button(String(day), () => {
+          month.value = key;
+          renderMonth(scheduled());
+          byId("month-caption").scrollIntoView({ block: "nearest" });
+        }) : node("span", String(day));
+        if (matches.length) cell.setAttribute("aria-label", current + " · " + matches.map((item) => item.title).join(", "));
+        grid.append(cell);
+      }
+      section.append(grid);
+      for (const item of records) section.append(itemCard(item, true));
       return section;
     });
-    itemsByMonth.replaceChildren(...sections);
+    byId("year-list").replaceChildren(...sections);
   }
   function moveMonth(offset) {
     if (!month.value) month.value = monthOf(todayInKorea());

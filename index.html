@@ -10,10 +10,11 @@
 <p id="portal-status" role="status"></p>
 <div id="home" data-view>
 <section class="panel"><h2>행사</h2><div class="toolbar"><button id="mission" type="button">일본선교</button><button id="meetings" type="button">회의록</button><button data-new="주요 행사" type="button">새 행사</button><button data-new="회의록" type="button">새 회의록</button></div><div id="events"></div><div id="meeting-list" hidden></div></section>
+<section class="panel"><h2>연간계획표</h2><label>연도<input id="year" type="number" min="1900" max="9999" value="2027"></label><div id="year-list"></div></section>
 <section class="panel"><h2>할 일 메모</h2><form id="memo-form" class="inline"><label>한 줄 메모<input name="title" maxlength="200" required></label><button>추가</button></form><div id="memo-list"></div></section>
 <section class="panel"><div class="toolbar"><h2>오늘 · 앞으로 7일</h2><button data-new="일반 업무" type="button">새 업무</button></div><div id="week-list"></div></section>
 <section class="panel"><div class="toolbar"><h2>한달</h2><button id="prior-month" type="button" aria-label="이전 달">‹</button><label class="sr-only" for="month">선택한 달</label><input id="month" type="month" required><button id="next-month" type="button" aria-label="다음 달">›</button></div><div class="month-grid"><div id="calendar" aria-label="행사일 달력"></div><div><h3 id="month-caption"></h3><div id="month-list"></div></div></div></section>
-<section class="panel"><h2>연간계획표</h2><label>연도<input id="year" type="number" min="1900" max="9999" value="2027"></label><div id="year-list"></div></section>
+
 <details class="panel"><summary>확인 필요한 일</summary><div id="attention"></div></details>
 <details class="panel"><summary>준비 마감일 미정</summary><div id="undated"></div></details>
 <details class="panel"><summary>청년부 이전 자료함</summary><label>파일명 검색<input type="search" id="file-search"></label><div id="archives"></div><div id="archive-add"></div></details>
