@@ -1,6 +1,6 @@
 * { box-sizing: border-box; }
 :root { --page: #f8f5ec; --accent: #245541; --accent-ink: #fff; --ink: #19362d; --line: #d9dfd6; --card: #fffdf8; }
-body { margin: 0; color: var(--ink); background: var(--page); font: 16px/1.55 system-ui, sans-serif; }
+body { margin: 0; color: var(--ink); background: var(--page); font: 16px/1.55 var(--portal-font, system-ui, sans-serif); }
 main { max-width: 1120px; margin: auto; padding: 24px; }
 h1, h2, h3, h4, p { margin: 0 0 .65rem; }
 h1 { font-size: clamp(1.55rem, 4vw, 2.45rem); }

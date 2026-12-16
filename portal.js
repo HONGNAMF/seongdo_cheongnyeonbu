@@ -7,8 +7,15 @@ const themeForm = byId("theme-form");
 const baseDesign = {
   title: "성도교회 2027 청년부", intro: "일정과 준비 업무를 함께 관리합니다.",
   background: "#f8f5ec", accent: "#245541", mode: "default", banner_path: null,
-  board_title: "청년부 이야기", board_layout: "blog", season: "auto", weather: "none"
+  board_title: "청년부 이야기", board_layout: "blog", season: "auto", weather: "none", font: "system"
 };
+const fontChoices = {
+  system: "system-ui, sans-serif",
+  gothic: "'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif",
+  serif: "Batang, 'AppleMyungjo', 'Noto Serif KR', serif",
+  mono: "'D2Coding', Consolas, 'Courier New', monospace"
+};
+const fontFamily = (key) => Object.hasOwn(fontChoices, key) ? fontChoices[key] : fontChoices.system;
 const japanMissionSource = "notion:43769c7a9c0e81aaa653fe06e6d81b83";
 const templates = {
   "게시글": [["board_year", "게시 연도", "number"]],
@@ -678,12 +685,13 @@ export function setupPortal(db) {
       title: fields.title.value.trim(), intro: fields.intro.value.trim(),
       background: fields.background.value, accent: fields.accent.value,
       board_title: fields.board_title.value.trim(), board_layout: fields.board_layout.value,
-      season: fields.season.value, weather: fields.weather.value,
+      season: fields.season.value, weather: fields.weather.value, font: fields.font.value,
       mode: fields.mode.value, banner_path: fields.mode.value === "photo" ? sourcePhotoPath : null
     };
   }
   function setBanner(element, values, photo) {
     element.dataset.mode = values.mode;
+    element.style.fontFamily = fontFamily(values.font);
     const season = session ? seasonalDecoration(values.season) : "none";
     if (element.dataset.season !== season) {
       element.dataset.season = season;
@@ -736,6 +744,7 @@ export function setupPortal(db) {
     if (bannerObjectUrl) URL.revokeObjectURL(bannerObjectUrl);
     bannerObjectUrl = photo;
     document.documentElement.style.setProperty("--page", values.background);
+    document.documentElement.style.setProperty("--portal-font", fontFamily(values.font));
     document.documentElement.style.setProperty("--accent", values.accent);
     const [red, green, blue] = values.accent.slice(1).match(/../g).map((hex) => {
       const component = parseInt(hex, 16) / 255;
@@ -767,7 +776,7 @@ export function setupPortal(db) {
   function fillTheme(values) {
     themeForm.reset();
     sourcePhotoPath = values.banner_path;
-    for (const key of ["title", "intro", "background", "accent", "mode", "board_title", "board_layout", "season", "weather"]) themeForm.elements[key].value = values[key];
+    for (const key of ["title", "intro", "background", "accent", "mode", "board_title", "board_layout", "season", "weather", "font"]) themeForm.elements[key].value = values[key];
     void preview();
   }
   themeForm.oninput = () => void preview();
