@@ -183,6 +183,32 @@ export function setupPortal(db) {
     return card;
   }
 
+  function deleteControl(item, label, message, afterDelete) {
+    const remove = button(label + " 삭제", async () => {
+      if (!confirm("‘" + item.title + "’ " + label + " 항목을 삭제할까요? 삭제한 기록은 복구할 수 없습니다.")) return;
+      remove.disabled = true;
+      try {
+        const { data, error } = await db.rpc("delete_portal_item", {
+          item_id: item.id, expected_version: item.version
+        });
+        if (error || data === "linked") {
+          message(data === "linked" ? "첨부자료 또는 하위 업무가 연결되어 있어 삭제할 수 없습니다." : label + " 항목을 삭제하지 못했습니다.");
+          return;
+        }
+        if (data !== "deleted") {
+          message("다른 사람이 먼저 수정했거나 삭제했습니다. 목록을 새로 불러옵니다.");
+          await refresh();
+          return;
+        }
+        items = items.filter((record) => record.id !== item.id);
+        afterDelete();
+        await refresh();
+      } finally {
+        remove.disabled = false;
+      }
+    });
+    return remove;
+  }
   function listAt(target, rows, compact) {
     const cards = [...rows].sort(itemOrder).map((item) => itemCard(item, compact));
     target.replaceChildren(...(cards.length ? cards : [node("p", "등록된 항목이 없습니다.")]));
@@ -223,7 +249,8 @@ export function setupPortal(db) {
     const memos = items.filter((item) => item.kind === "메모").map((item) => {
       const row = node("article", item.title);
       row.className = "item toolbar";
-      row.append(button("일반 업무로 전환", () => openItem({ ...item, kind: "일반 업무" })));
+      row.append(button("일반 업무로 전환", () => openItem({ ...item, kind: "일반 업무" })),
+        deleteControl(item, "메모", report, () => report("메모를 삭제했습니다.")));
       return row;
     });
     byId("memo-list").replaceChildren(...memos);
@@ -492,39 +519,18 @@ export function setupPortal(db) {
     }
     const parent = items.find((row) => row.id === item.parent_id);
     if (parent) related.append(button("상위 기록 · " + parent.title, () => openItem(parent)));
-    if (item.kind === "주요 행사" || (parent?.source_id === japanMissionSource && item.kind === "일반 업무")) {
-      const label = item.kind === "주요 행사" ? "행사" : "업무";
-      const remove = button(label + " 삭제", async () => {
-        const target = edit;
-        if (!target || !confirm("‘" + target.title + "’ " + label + "를 삭제할까요?")) return;
-        remove.disabled = true;
-        try {
-          const { data, error } = await db.rpc("delete_portal_item", {
-            item_id: target.id, expected_version: target.version
-          });
-          if (edit !== target) return;
-          if (error || data === "linked") {
-            editReport(data === "linked" ? "연결된 첨부자료 또는 하위 업무가 있어 삭제할 수 없습니다." : label + "를 삭제하지 못했습니다.");
-            return;
-          }
-          if (data !== "deleted") {
-            editReport("다른 사람이 먼저 수정했거나 삭제했습니다. 최신 기록을 다시 열어 주세요.");
-            return;
-          }
-          items = items.filter((record) => record.id !== target.id);
-          if (parent) {
-            openItem(parent);
-            editReport(label + "를 삭제했습니다.");
-          } else {
-            closeEditor();
-            report(label + "를 삭제했습니다.");
-          }
-          await refresh();
-        } finally {
-          remove.disabled = false;
+    const label = { "주요 행사": "행사", "회의록": "회의록", "일반 업무": "업무", "게시글": "게시글" }[item.kind];
+    if (label) {
+      related.append(deleteControl(item, label, editReport, () => {
+        if (edit?.id !== item.id) return;
+        if (parent) {
+          openItem(parent);
+          editReport(label + " 삭제가 완료됐습니다.");
+        } else {
+          closeEditor();
+          report(label + " 삭제가 완료됐습니다.");
         }
-      });
-      related.append(remove);
+      }));
     }
     if (item.kind === "회의록" || item.kind === "주요 행사") {
       const meeting = item.kind === "회의록";
