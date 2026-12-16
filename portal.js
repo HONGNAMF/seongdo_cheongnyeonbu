@@ -317,7 +317,6 @@ export function setupPortal(db) {
   byId("next-month").onclick = () => moveMonth(1);
   month.onchange = () => renderMonth(scheduled());
   year.oninput = () => renderYear(scheduled());
-  byId("meetings").onclick = () => { byId("meeting-list").hidden = !byId("meeting-list").hidden; };
   byId("mission").onclick = () => {
     const mission = items.find((item) => item.source_id === japanMissionSource)
       || items.find((item) => item.kind === "주요 행사" && item.title === "일본선교");
@@ -1221,7 +1220,6 @@ export function setupPortal(db) {
       byId("archive-add").querySelector("form").reset();
       byId("memo-form").reset();
       byId("file-search").value = "";
-      byId("meeting-list").hidden = true;
       for (const container of galleries.keys()) clearGallery(container);
       byId("board-list").replaceChildren();
       items = [];
