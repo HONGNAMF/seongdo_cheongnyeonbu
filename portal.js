@@ -330,6 +330,7 @@ export function setupPortal(db) {
   }
   function renderRelated() {
     const related = byId("related");
+    const expanded = new Set([...related.querySelectorAll("details[open][data-category]")].map((element) => element.dataset.category));
     related.replaceChildren();
     const item = edit?.id && items.find((row) => row.id === edit.id);
     const container = byId("item-files");
@@ -375,7 +376,7 @@ export function setupPortal(db) {
       listAt(tasks, items.filter((row) => row.parent_id === item.id), true);
       related.append(tasks, button(meeting ? "후속 업무 등록" : "준비 업무 등록", () => openItem({ kind: "일반 업무" }, item.id)));
       if (item.source_id === japanMissionSource) {
-        const groups = {
+        const defaultGroups = {
           "참가·공지": {
             "모집·신청": ["참가 신청 공지 및 신청서 준비", "참가 인원 확정"],
             "사전 안내": ["출국 전 오리엔테이션 준비", "일본 선교 기도편지"]
@@ -393,28 +394,83 @@ export function setupPortal(db) {
             "사후 정리": ["귀국 후 정산과 회고 준비"]
           }
         };
+        const stored = item.details.mission_categories;
+        const groups = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : defaultGroups;
         const existing = items.filter((row) => row.parent_id === item.id);
+        async function changeCategory(path, remove) {
+          const updated = structuredClone(groups);
+          if (remove) {
+            if (!confirm("‘" + path.at(-1) + "’ 분류를 뺄까요? 등록한 업무는 남습니다.")) return;
+            if (path.length === 1) delete updated[path[0]];
+            else delete updated[path[0]][path[1]];
+          } else {
+            const input = prompt(path.length ? "새 소분류 이름" : "새 대분류 이름");
+            if (input === null) return;
+            const name = input.trim();
+            if (!name || name.length > 50 || ["__proto__", "constructor", "prototype"].includes(name)) {
+              editReport("분류 이름을 1~50자로 입력해 주세요.");
+              return;
+            }
+            const target = path.length ? updated[path[0]] : updated;
+            if (Object.hasOwn(target, name)) { editReport("같은 이름의 분류가 있습니다."); return; }
+            target[name] = path.length ? [] : {};
+          }
+          const { data, error } = await db.from("portal_items")
+            .update({ details: { ...item.details, mission_categories: updated } })
+            .eq("id", item.id).eq("version", item.version).select().maybeSingle();
+          if (edit?.id !== item.id) return;
+          if (error || !data) {
+            editReport("분류를 저장하지 못했습니다. 다른 사람이 수정했다면 목록을 다시 열어 주세요.");
+            await refresh();
+            return;
+          }
+          items = items.map((row) => row.id === data.id ? data : row);
+          edit.version = data.version;
+          edit.details = data.details;
+          renderRelated();
+          editReport(remove ? "분류를 뺐습니다." : "분류를 추가했습니다.");
+        }
         const progress = node("p", "등록된 업무 " + existing.length + "건 · 완료 " + existing.filter((row) => row.done).length + "건");
         related.prepend(progress);
         const ideas = node("section");
         ideas.className = "item";
-        ideas.append(node("h3", "준비 업무 분류"));
+        ideas.append(node("h3", "준비 업무 분류"), button("대분류 추가", () => changeCategory([], false)));
         for (const [category, groupsWithinCategory] of Object.entries(groups)) {
           const major = node("details");
           major.className = "item";
-          major.append(node("summary", category));
+          if (!groupsWithinCategory || typeof groupsWithinCategory !== "object" || Array.isArray(groupsWithinCategory)) continue;
+          major.dataset.category = JSON.stringify([category]);
+          major.open = expanded.has(major.dataset.category);
+          const majorActions = node("div");
+          majorActions.className = "toolbar";
+          majorActions.append(button("소분류 추가", () => changeCategory([category], false)),
+            button("대분류 빼기", () => changeCategory([category], true)));
+          major.append(node("summary", category), majorActions);
           for (const [subcategory, names] of Object.entries(groupsWithinCategory)) {
             const minor = node("details");
             minor.className = "item";
+            if (!Array.isArray(names)) continue;
+            minor.dataset.category = JSON.stringify([category, subcategory]);
+            minor.open = expanded.has(minor.dataset.category);
             minor.append(node("summary", subcategory));
             const options = node("div");
             options.className = "toolbar";
-            for (const title of names) {
+            const assigned = existing.filter((row) => row.details.mission_category === category && row.details.mission_subcategory === subcategory);
+            const assignedNames = new Set(assigned.map((row) => row.title));
+            for (const title of names.filter((name) => typeof name === "string" && !assignedNames.has(name))) {
               const registered = existing.find((row) => row.title === title);
               const state = registered ? (registered.done ? " · 완료" : " · 등록됨") : "";
               options.append(button(title + state, () => openItem(registered || { kind: "일반 업무", title }, item.id)));
             }
-            minor.append(options);
+            for (const task of assigned) {
+              options.append(button(task.title + (task.done ? " · 완료" : " · 등록됨"), () => openItem(task)));
+            }
+            const actions = node("div");
+            actions.className = "toolbar";
+            actions.append(button("이 분류에 업무 등록", () => openItem({
+              kind: "일반 업무", details: { mission_category: category, mission_subcategory: subcategory }
+            }, item.id)), button("소분류 빼기", () => changeCategory([category, subcategory], true)));
+            minor.append(options, actions);
             major.append(minor);
           }
           ideas.append(major);
@@ -450,7 +506,10 @@ export function setupPortal(db) {
       title: values.title.trim(), kind: values.kind, event_date: values.event_date || null,
       deadline: values.deadline || null, owner: values.owner.trim(), notes: values.notes.trim(),
       cost: values.cost === "" ? null : Number(values.cost), done: form.elements.done.checked,
-      details: formDetails(), parent_id: editTarget.parent_id
+      details: editTarget.details?.mission_category ? {
+        ...formDetails(), mission_category: editTarget.details.mission_category,
+        mission_subcategory: editTarget.details.mission_subcategory
+      } : formDetails(), parent_id: editTarget.parent_id
     };
     if (editTarget.source_id === japanMissionSource) {
       payload = { done: payload.done };
