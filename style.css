@@ -143,3 +143,9 @@ html[data-site-text] :is(input, textarea)::placeholder { color: inherit; opacity
 
 .event-priority { display: inline-block; margin-inline-start: 7px; border: 1px solid currentColor; border-radius: 5px; padding: 0 5px; font-size: .72rem; font-weight: 700; }
 .event-priority[data-urgent="true"] { border-width: 2px; }
+
+.detail-table { margin-block: 12px; }
+.detail-table-scroll { max-width: 100%; overflow-x: auto; margin: 9px 0; }
+.detail-table-scroll table { border-collapse: collapse; width: 100%; }
+.detail-table-scroll :is(th, td) { border: 1px solid var(--line); padding: 6px; min-width: 110px; text-align: left; }
+.detail-table-scroll :is(th, td) button { min-height: 28px; margin-top: 4px; font-size: .75rem; padding: 2px 6px; }

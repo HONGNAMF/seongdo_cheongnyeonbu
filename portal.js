@@ -418,7 +418,7 @@ export function setupPortal(db) {
   async function allRows(table, { activeOnly = false } = {}) {
     const rows = [];
     const batchSize = 500;
-    const key = table === "officers" || table === "portal_admins" ? "user_id" : "id";
+    const key = table === "portal_contact_tables" ? "item_id" : table === "officers" || table === "portal_admins" ? "user_id" : "id";
     let cursor;
     while (true) {
       let request = db.from(table).select("*").order(key).limit(batchSize);
@@ -493,15 +493,171 @@ export function setupPortal(db) {
   function isEventTask(item) {
     return item.kind === "일반 업무" && items.some((parent) => parent.id === item.parent_id && ["주요 행사", "회의록"].includes(parent.kind));
   }
+  async function renderDetailTable(item, container) {
+    if (!signedIn) {
+      container.append(node("p", "비공개 표는 승인된 임원이 로그인한 뒤 사용할 수 있습니다."));
+      return;
+    }
+    const active = session;
+    const { data, error } = await db.from("portal_contact_tables").select("columns,entries,version")
+      .eq("item_id", item.id).maybeSingle();
+    if (active !== session || !container.isConnected) return;
+    const status = node("p");
+    status.setAttribute("role", "status");
+    container.append(node("h3", "표"), status);
+    if (error) { status.textContent = "표를 불러오지 못했습니다."; return; }
+    let version = data?.version;
+    let columns = data?.columns || [];
+    let rows = data?.entries || [];
+    let saving = false;
+    const controls = node("div");
+    container.append(controls);
+
+    function addCell(parent, tag, label, value, maxLength, update) {
+      const cell = node(tag);
+      const field = node("input");
+      field.type = "text";
+      field.setAttribute("aria-label", label);
+      field.maxLength = maxLength;
+      field.value = typeof value === "string" ? value : "";
+      field.oninput = () => update(field.value);
+      cell.append(field);
+      parent.append(cell);
+    }
+
+    function render() {
+      controls.replaceChildren();
+      if (!columns.length) {
+        const choose = node("details");
+        const sizeForm = node("form");
+        sizeForm.className = "grid";
+        for (const [name, label, maximum] of [["width", "열 개수", 12], ["height", "행 개수", 100]]) {
+          const wrapper = node("label", label);
+          const field = node("input");
+          field.type = "number";
+          field.name = name;
+          field.min = 1;
+          field.max = maximum;
+          field.required = true;
+          wrapper.append(field);
+          sizeForm.append(wrapper);
+        }
+        sizeForm.append(node("button", "이 크기로 만들기"));
+        sizeForm.onsubmit = (event) => {
+          event.preventDefault();
+          columns = Array(Number(sizeForm.elements.width.value)).fill("");
+          rows = Array.from({ length: Number(sizeForm.elements.height.value) }, () => Array(columns.length).fill(""));
+          render();
+        };
+        choose.append(node("summary", "표 추가"), sizeForm);
+        controls.append(choose);
+        return;
+      }
+
+      const table = node("table");
+      const header = node("thead");
+      const headerRow = node("tr");
+      columns.forEach((value, index) => {
+        addCell(headerRow, "th", (index + 1) + "열 제목", value, 50, (text) => { columns[index] = text; });
+        if (columns.length > 1) headerRow.lastChild.append(button("열 빼기", () => {
+          columns.splice(index, 1);
+          rows.forEach((row) => row.splice(index, 1));
+          render();
+        }));
+      });
+      const rowHeading = node("th", "행 관리");
+      rowHeading.scope = "col";
+      headerRow.append(rowHeading);
+      header.append(headerRow);
+      table.append(header);
+      const body = node("tbody");
+      rows.forEach((values, index) => {
+        const row = node("tr");
+        columns.forEach((_, column) => addCell(row, "td", (index + 1) + "행 " + (column + 1) + "열", values[column], 250, (text) => { values[column] = text; }));
+        const cell = node("td");
+        cell.append(button("행 빼기", () => {
+          rows.splice(index, 1);
+          render();
+        }));
+        row.append(cell);
+        body.append(row);
+      });
+      table.append(body);
+      const scroll = node("div");
+      scroll.className = "detail-table-scroll";
+      scroll.append(table);
+      const actions = node("div");
+      actions.className = "toolbar";
+      const newRow = button("행 추가", () => { rows.push(Array(columns.length).fill("")); render(); });
+      newRow.disabled = rows.length >= 100;
+      const newColumn = button("열 추가", () => { columns.push(""); rows.forEach((row) => row.push("")); render(); });
+      newColumn.disabled = columns.length >= 12;
+      const save = button("표 저장", async () => {
+        if (saving) return;
+        saving = true;
+        save.disabled = true;
+        try {
+          const table = db.from("portal_contact_tables");
+          const payload = { columns, entries: rows };
+          const request = version
+            ? table.update(payload).eq("item_id", item.id).eq("version", version)
+            : table.insert({ ...payload, item_id: item.id });
+          const result = await request.select("version").maybeSingle();
+          if (active !== session || !container.isConnected) return;
+          if (result.error || !result.data) {
+            status.textContent = "표를 저장하지 못했습니다. 다른 임원이 먼저 저장했다면 상세 화면을 다시 열어 주세요.";
+            return;
+          }
+          version = result.data.version;
+          status.textContent = "표를 저장했습니다.";
+        } finally {
+          saving = false;
+          save.disabled = false;
+        }
+      });
+      const remove = button("표 삭제", async () => {
+        if (saving || !confirm("이 표와 표에 입력한 내용을 지울까요?")) return;
+        saving = true;
+        remove.disabled = true;
+        try {
+          if (version) {
+            const result = await db.from("portal_contact_tables").delete()
+              .eq("item_id", item.id).eq("version", version).select("item_id").maybeSingle();
+            if (active !== session || !container.isConnected) return;
+            if (result.error || !result.data) { status.textContent = "표를 삭제하지 못했습니다. 상세 화면을 다시 열어 주세요."; return; }
+          }
+          version = undefined;
+          columns = [];
+          rows = [];
+          render();
+          status.textContent = "표를 삭제했습니다.";
+        } finally {
+          saving = false;
+          remove.disabled = false;
+        }
+      });
+      actions.append(newRow, newColumn, save, remove);
+      controls.append(scroll, actions);
+    }
+    render();
+  }
   function renderEventDetails(item) {
     const eventTask = isEventTask(item);
-    const show = Boolean(item.id && (item.kind === "주요 행사" || eventTask));
+    const meeting = item.kind === "회의록";
+    const show = Boolean(item.id && (item.kind === "주요 행사" || meeting || eventTask));
     const expanded = show && (eventPanel.dataset.item === item.id ? eventPanel.open : eventTask);
     eventPanel.replaceChildren();
     eventPanel.hidden = !show;
     eventPanel.open = expanded;
     eventPanel.dataset.item = show ? item.id : "";
     if (!show) return;
+    const tableContainer = node("section");
+    tableContainer.className = "detail-table";
+    if (meeting) {
+      eventPanel.append(node("summary", "상세 내용"), tableContainer);
+      void renderDetailTable(item, tableContainer);
+      return;
+    }
     const detailsForm = node("form");
     const saved = node("p");
     saved.setAttribute("role", "status");
@@ -523,7 +679,8 @@ export function setupPortal(db) {
     const submit = node("button", "상세 내용 저장");
     submit.type = "submit";
     detailsForm.append(submit, saved);
-    eventPanel.append(node("summary", "상세 내용"), detailsForm);
+    eventPanel.append(node("summary", "상세 내용"), detailsForm, tableContainer);
+    void renderDetailTable(item, tableContainer);
     detailsForm.onsubmit = async (event) => {
       event.preventDefault();
       const target = edit;
@@ -1216,7 +1373,7 @@ export function setupPortal(db) {
     const trigger = event.currentTarget;
     trigger.disabled = true;
     const reportBackup = (value) => { if (session === active) report(value); };
-    const tables = ["portal_items", "portal_files", "portal_design", "portal_home_event_order", "care_records", "officers"];
+    const tables = ["portal_items", "portal_files", "portal_design", "portal_home_event_order", "care_records", "officers", "portal_contact_tables"];
     try {
       reportBackup("운영 데이터를 백업하고 있습니다.");
       const checked = await db.from("portal_admins").select("user_id").eq("user_id", active).maybeSingle();
