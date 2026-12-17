@@ -833,7 +833,7 @@ export function setupPortal(db) {
     };
     form.reset();
     editReport("");
-    const overviewMode = Boolean(item.id && item.kind === "주요 행사");
+    const overviewMode = Boolean(item.id && ["주요 행사", "회의록"].includes(item.kind));
     const same = eventEdit.dataset.item === item.id;
     eventEdit.dataset.item = overviewMode ? item.id : "";
     eventEdit.open = overviewMode && same && eventEdit.open;
@@ -983,7 +983,7 @@ export function setupPortal(db) {
     }
     const parent = items.find((row) => row.id === item.parent_id);
     if (parent) related.append(button("상위 기록 · " + parent.title, () => openItem(parent)));
-    const settingsTarget = item.kind === "주요 행사" ? eventSettings : related;
+    const settingsTarget = ["주요 행사", "회의록"].includes(item.kind) ? eventSettings : related;
     const label = { "주요 행사": "행사", "회의록": "회의록", "일반 업무": "업무", "게시글": "게시글" }[item.kind];
     if (label) {
       settingsTarget.append(deleteControl(item, label, editReport, () => {
@@ -1007,7 +1007,7 @@ export function setupPortal(db) {
         const checklist = [...children].sort((a, b) =>
           Number(recruiting(b)) - Number(recruiting(a)) || Number(a.done) - Number(b.done) || itemOrder(a, b));
         tasks.className = "event-checklist";
-        tasks.append(node("h3", "체크리스트"), ...checklist.map((task) => checklistEntry(task, item.id, item.kind === "주요 행사")));
+        tasks.append(node("h3", meeting ? "후속 업무 체크리스트" : "체크리스트"), ...checklist.map((task) => checklistEntry(task, item.id, true)));
       }
       if (children.length) related.prepend(tasks);
       {
@@ -1094,7 +1094,7 @@ export function setupPortal(db) {
         const addContent = button("내용 추가", () => openItem({ kind: "일반 업무" }, item.id));
         addContent.id = "add-record-content";
         ideas.append(node("h3", meeting ? "회의록 내용" : "행사 내용"), addContent);
-        (meeting ? ideas : eventSettings).append(manage);
+        eventSettings.append(manage);
         for (const [index, category] of namesInOrder.entries()) {
           const groupsWithinCategory = groups[category];
           const major = node("details");
@@ -1119,12 +1119,11 @@ export function setupPortal(db) {
             move.setAttribute("aria-label", category + " " + label);
             middleOptions.append(move);
           }
-          middleManagement.append(node("summary", meeting ? "분류 관리" : category + " 분류 관리"), middleOptions);
-          if (!meeting) manage.append(middleManagement);
+          middleManagement.append(node("summary", category + " 분류 관리"), middleOptions);
+          manage.append(middleManagement);
           majorActions.append(button("내용 추가", () => openItem({
             kind: "일반 업무", details: { mission_category: category, mission_subcategory: "" }
           }, item.id)));
-          if (meeting) majorActions.append(middleManagement);
           for (const task of existing.filter((row) => row.details.mission_category === category && !row.details.mission_subcategory)) {
             majorActions.append(checklistEntry(task, item.id));
           }
@@ -1152,8 +1151,8 @@ export function setupPortal(db) {
             actions.append(button("내용 추가", () => openItem({
               kind: "일반 업무", details: { mission_category: category, mission_subcategory: subcategory }
             }, item.id)));
-            const removeSection = button(meeting ? "소메뉴 빼기" : subcategory + " 빼기", () => changeCategory([category, subcategory], true));
-            (meeting ? actions : middleOptions).append(removeSection);
+            const removeSection = button(subcategory + " 빼기", () => changeCategory([category, subcategory], true));
+            middleOptions.append(removeSection);
             minor.append(options, actions);
             major.append(minor);
           }
