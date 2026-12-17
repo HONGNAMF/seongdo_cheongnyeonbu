@@ -158,3 +158,11 @@ html[data-site-text] :is(input, textarea)::placeholder { color: inherit; opacity
 @media (max-width: 520px) {
   #item-form .event-field-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+.event-overview { font-size: .9rem; margin-bottom: 12px; }
+.event-checklist { margin-bottom: 14px; }
+.event-checklist-entry .toolbar > span { font-size: .85rem; }
+.event-checklist-entry .inline-table-disclosure { margin: 5px 0 0 22px; }
+.inline-table-disclosure summary { font-size: .86rem; }
+.event-edit { margin-top: 14px; }
+.event-settings { margin-top: 10px; }

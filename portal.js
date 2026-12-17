@@ -154,6 +154,17 @@ export function setupPortal(db) {
   const year = byId("year");
   const boardYear = byId("board-year");
   const bucket = db.storage.from("youth-private");
+  const eventEdit = node("details");
+  eventEdit.className = "item event-edit";
+  eventEdit.hidden = true;
+  const eventSettings = node("section");
+  eventSettings.className = "event-settings";
+  eventEdit.append(node("summary", "편집"), eventSettings);
+  form.before(eventEdit);
+  const overview = node("p");
+  overview.className = "event-overview";
+  overview.hidden = true;
+  byId("related").before(overview);
   const eventPanel = node("details");
   eventPanel.className = "item";
   eventPanel.hidden = true;
@@ -758,7 +769,7 @@ export function setupPortal(db) {
     const tableContainer = node("section");
     tableContainer.className = "detail-table";
     if (meeting || item.kind === "주요 행사" || !item.id) {
-      eventPanel.append(node("summary", "표"), tableContainer);
+      eventPanel.append(node("summary", "표 보기"), tableContainer);
       void renderDetailTable(item, tableContainer);
       return;
     }
@@ -822,10 +833,26 @@ export function setupPortal(db) {
     };
     form.reset();
     editReport("");
+    const overviewMode = Boolean(item.id && item.kind === "주요 행사");
+    const same = eventEdit.dataset.item === item.id;
+    eventEdit.dataset.item = overviewMode ? item.id : "";
+    eventEdit.open = overviewMode && same && eventEdit.open;
+    eventEdit.hidden = !overviewMode;
+    overview.hidden = !overviewMode;
+    overview.textContent = overviewMode ? [
+      item.deadline ? "마감 " + item.deadline.slice(5).replace("-", "/") : "마감 미정",
+      item.owner ? "담당 " + item.owner : "담당 미정"
+    ].join(" · ") : "";
+    if (overviewMode) {
+      byId("item-upload").closest("details").after(eventEdit);
+      eventSettings.before(form);
+    } else {
+      overview.before(form);
+    }
     const post = item.kind === "게시글";
     const mission = item.source_id === japanMissionSource;
     form.dataset.mode = post ? "post" : "schedule";
-    byId("editor-heading").textContent = (mission || (item.id && isEventTask(item))) ? item.title : post ? (item.id ? "게시글 수정" : "새 게시글") : (item.id ? "기록 수정" : "새 " + item.kind);
+    byId("editor-heading").textContent = (overviewMode || mission || (item.id && isEventTask(item))) ? item.title : post ? (item.id ? "게시글 수정" : "새 게시글") : (item.id ? "기록 수정" : "새 " + item.kind);
     byId("editor-owner-label").textContent = post ? "이름" : "담당자";
     byId("editor-notes-label").textContent = post ? "내용" : "비고";
     for (const field of ["title", "kind", "event_date", "deadline", "owner", "cost", "notes"]) {
@@ -847,9 +874,28 @@ export function setupPortal(db) {
     renderEventDetails(edit);
     if (!editor.open) editor.showModal();
   }
-  function checklistEntry(task, parentId) {
+  function tableDisclosure(item, sectionKey, cacheKey) {
+    const cached = menuTablePanels.get(cacheKey);
+    if (cached) return cached;
+    const panel = node("details");
+    panel.className = "inline-table-disclosure";
+    const table = node("section");
+    table.className = "detail-table";
+    panel.append(node("summary", "표 보기"), table);
+    const load = () => {
+      if (!panel.open) return;
+      panel.removeEventListener("toggle", load);
+      void renderDetailTable(item, table, sectionKey);
+    };
+    panel.addEventListener("toggle", load);
+    menuTablePanels.set(cacheKey, panel);
+    return panel;
+  }
+  function checklistEntry(task, parentId, withTable = false) {
     const row = node("div");
-    row.className = "item toolbar";
+    row.className = "item event-checklist-entry";
+    const headline = node("div");
+    headline.className = "toolbar";
     const name = task.source_id === "notion:43769c7a9c0e819a9adbc3c295540e74" ? "기도편지 준비" : task.title;
     const done = node("input");
     done.type = "checkbox";
@@ -877,8 +923,10 @@ export function setupPortal(db) {
     };
     const open = button(name, () => openItem(task));
     open.className = "item-title";
-    row.append(done, open);
-    if (task.deadline) row.append(node("span", "마감 " + task.deadline));
+    headline.append(done, open);
+    headline.append(node("span", [task.deadline ? "마감 " + task.deadline.slice(5).replace("-", "/") : "마감 미정", task.owner ? "담당 " + task.owner : "담당 미정"].join(" · ")));
+    row.append(headline);
+    if (withTable) row.append(tableDisclosure(task, "", "task:" + task.id));
     return row;
   }
   function menuCollection(item, path) {
@@ -913,20 +961,14 @@ export function setupPortal(db) {
       renderRelated();
       editReport("취합 안내를 저장했습니다.");
     }));
-    let table = menuTablePanels.get(sectionKey);
-    if (!table) {
-      table = node("section");
-      table.className = "detail-table";
-      menuTablePanels.set(sectionKey, table);
-      void renderDetailTable(item, table, sectionKey);
-    }
-    block.append(table);
+    block.append(tableDisclosure(item, sectionKey, "section:" + sectionKey));
     return block;
   }
   function renderRelated() {
     const related = byId("related");
     const expanded = new Set([...related.querySelectorAll("details[open][data-category]")].map((element) => element.dataset.category));
     related.replaceChildren();
+    eventSettings.replaceChildren();
     const item = edit?.id && items.find((row) => row.id === edit.id);
     if (menuTableOwner !== item?.id) {
       menuTableOwner = item?.id;
@@ -941,9 +983,10 @@ export function setupPortal(db) {
     }
     const parent = items.find((row) => row.id === item.parent_id);
     if (parent) related.append(button("상위 기록 · " + parent.title, () => openItem(parent)));
+    const settingsTarget = item.kind === "주요 행사" ? eventSettings : related;
     const label = { "주요 행사": "행사", "회의록": "회의록", "일반 업무": "업무", "게시글": "게시글" }[item.kind];
     if (label) {
-      related.append(deleteControl(item, label, editReport, () => {
+      settingsTarget.append(deleteControl(item, label, editReport, () => {
         if (edit?.id !== item.id) return;
         if (parent) {
           openItem(parent);
@@ -963,7 +1006,8 @@ export function setupPortal(db) {
           .some((value) => typeof value === "string" && /인원\s*취합/.test(value));
         const checklist = [...children].sort((a, b) =>
           Number(recruiting(b)) - Number(recruiting(a)) || Number(a.done) - Number(b.done) || itemOrder(a, b));
-        tasks.append(...checklist.map((task) => checklistEntry(task, item.id)));
+        tasks.className = "event-checklist";
+        tasks.append(node("h3", "체크리스트"), ...checklist.map((task) => checklistEntry(task, item.id, item.kind === "주요 행사")));
       }
       if (children.length) related.prepend(tasks);
       {
@@ -1049,7 +1093,8 @@ export function setupPortal(db) {
         manage.append(node("summary", "분류 관리"), button("중메뉴 추가", () => changeCategory([], false)));
         const addContent = button("내용 추가", () => openItem({ kind: "일반 업무" }, item.id));
         addContent.id = "add-record-content";
-        ideas.append(node("h3", meeting ? "회의록 내용" : "행사 내용"), addContent, manage);
+        ideas.append(node("h3", meeting ? "회의록 내용" : "행사 내용"), addContent);
+        (meeting ? ideas : eventSettings).append(manage);
         for (const [index, category] of namesInOrder.entries()) {
           const groupsWithinCategory = groups[category];
           const major = node("details");
@@ -1074,10 +1119,12 @@ export function setupPortal(db) {
             move.setAttribute("aria-label", category + " " + label);
             middleOptions.append(move);
           }
-          middleManagement.append(node("summary", "분류 관리"), middleOptions);
+          middleManagement.append(node("summary", meeting ? "분류 관리" : category + " 분류 관리"), middleOptions);
+          if (!meeting) manage.append(middleManagement);
           majorActions.append(button("내용 추가", () => openItem({
             kind: "일반 업무", details: { mission_category: category, mission_subcategory: "" }
-          }, item.id)), middleManagement);
+          }, item.id)));
+          if (meeting) majorActions.append(middleManagement);
           for (const task of existing.filter((row) => row.details.mission_category === category && !row.details.mission_subcategory)) {
             majorActions.append(checklistEntry(task, item.id));
           }
@@ -1104,7 +1151,9 @@ export function setupPortal(db) {
             actions.className = "toolbar";
             actions.append(button("내용 추가", () => openItem({
               kind: "일반 업무", details: { mission_category: category, mission_subcategory: subcategory }
-            }, item.id)), button("소메뉴 빼기", () => changeCategory([category, subcategory], true)));
+            }, item.id)));
+            const removeSection = button(meeting ? "소메뉴 빼기" : subcategory + " 빼기", () => changeCategory([category, subcategory], true));
+            (meeting ? actions : middleOptions).append(removeSection);
             minor.append(options, actions);
             major.append(minor);
           }
