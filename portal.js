@@ -597,18 +597,14 @@ export function setupPortal(db) {
     return item.kind === "일반 업무" && items.some((parent) => parent.id === item.parent_id && ["주요 행사", "회의록"].includes(parent.kind));
   }
   async function renderDetailTable(item, container, sectionKey = "") {
-    if (!signedIn) {
-      container.append(node("p", "비공개 표는 승인된 임원이 로그인한 뒤 사용할 수 있습니다."));
-      return;
-    }
     const active = session;
     const { data, error } = item.id
-      ? await db.from("portal_contact_tables").select("columns,entries,version").eq("item_id", item.id).eq("section_key", sectionKey).maybeSingle()
+      ? await db.from("portal_contact_tables").select("columns,entries,version,is_public").eq("item_id", item.id).eq("section_key", sectionKey).maybeSingle()
       : {};
     if (active !== session || !container.isConnected) return;
     const status = node("p");
     status.setAttribute("role", "status");
-    container.append(node("h3", "표"), status);
+    container.append(node("h3", "표"), node("p", data?.is_public === false ? "임원 전용 표" : "공개 표 · 누구나 볼 수 있습니다. 개인정보는 입력하지 마세요."), status);
     if (error) { status.textContent = "표를 불러오지 못했습니다."; return; }
     let version = data?.version;
     let columns = data?.columns || item.tableDraft?.columns || [];
@@ -706,7 +702,7 @@ export function setupPortal(db) {
           const payload = { columns, entries: rows };
           const request = version
             ? table.update(payload).eq("item_id", item.id).eq("section_key", sectionKey).eq("version", version)
-            : table.insert({ ...payload, item_id: item.id, section_key: sectionKey });
+            : table.insert({ ...payload, item_id: item.id, section_key: sectionKey, is_public: true });
           const result = await request.select("version").maybeSingle();
           if (active !== session || !container.isConnected) return;
           if (result.error || !result.data) {
@@ -1184,9 +1180,9 @@ export function setupPortal(db) {
       if (error) { editReport("저장하지 못했습니다. 입력값과 임원 권한을 확인해 주세요."); return; }
       if (!data) { editReport("다른 임원이 먼저 수정했습니다. 입력 내용은 이 창에 남아 있습니다."); return; }
       items = [...items.filter((item) => item.id !== data.id), data];
-      if (signedIn && editTarget.tableDraft?.columns.length) {
+      if (editTarget.tableDraft?.columns.length) {
         const savedTable = await db.from("portal_contact_tables")
-          .insert({ item_id: data.id, section_key: "", ...editTarget.tableDraft });
+          .insert({ item_id: data.id, section_key: "", ...editTarget.tableDraft, is_public: true });
         if (loggedIn !== session || edit !== editTarget) return;
         if (savedTable.error) {
           openItem({ ...data, tableDraft: editTarget.tableDraft });
