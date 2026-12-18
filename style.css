@@ -166,3 +166,37 @@ html[data-site-text] :is(input, textarea)::placeholder { color: inherit; opacity
 .inline-table-disclosure summary { font-size: .86rem; }
 .event-edit { margin-top: 14px; }
 .event-settings { margin-top: 10px; }
+
+#blog-customizer { position: fixed; inset: 8px 8px auto auto; margin: 0; width: min(480px, calc(100vw - 16px)); max-height: min(82dvh, 800px); z-index: 40; box-shadow: 0 12px 42px #10231d44; }
+.blog-group { border: 1px solid var(--line); border-radius: 9px; padding: 8px; margin-block: 8px; }
+.blog-group > button { margin: 4px 4px 2px 0; }
+.blog-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 8px; }
+.blog-color { display: grid; grid-template-columns: 42px minmax(0,1fr); gap: 5px; }
+.blog-apply { position: sticky; bottom: 0; background: var(--card); padding-block: 7px; }
+#blog-drop { border: 1px dashed currentColor; padding: 8px; border-radius: 8px; }
+#blog-asset-list li { overflow-wrap: anywhere; margin-block: 4px; }
+#blog-asset-list button { margin-inline-start: 4px; }
+.blog-wallpaper,.blog-weather { inset: 0; pointer-events: none; z-index: -1; }
+.blog-weather { position: fixed; overflow: hidden; }
+.blog-weather i { position: absolute; top: -20px; width: var(--flake); height: var(--flake); border-radius: 50%; background: #fff; box-shadow: 0 0 3px #7792ae; animation: blog-fall var(--fall-time) var(--delay) linear infinite; }
+.blog-weather[data-kind="rain"] i { border-radius: 4px; width: max(1px, calc(var(--flake) / 3)); height: calc(var(--flake) * 6); background: #689dc7; box-shadow: none; }
+@keyframes blog-fall { to { transform: translate(var(--wind), calc(100dvh + 35px)); } }
+.blog-pet { position: fixed; display: grid; place-items: center; z-index: 30; pointer-events: none; overflow: hidden; }
+.blog-pet img { width: 100%; height: 100%; object-fit: contain; user-select: none; pointer-events: none; }
+.blog-pet span { line-height: 1; }
+.blog-pet-drag { z-index: 60; pointer-events: auto; touch-action: none; cursor: grab; outline: 2px dashed currentColor; border-radius: 10px; }
+.blog-sprite { background-repeat: no-repeat; image-rendering: pixelated; }
+html[data-blog-theme] { background: var(--blog-base); }
+html[data-blog-theme] body { min-height: 100dvh; position: relative; isolation: isolate; overflow-x: clip; background: transparent; font-family: var(--blog-font); font-size: var(--blog-font-size); color: var(--blog-text) !important; }
+html[data-blog-theme] :is(.panel,dialog) { background: color-mix(in srgb,var(--blog-panel) var(--blog-panel-opacity),transparent); }
+html[data-blog-theme] :is(dialog,input,select,textarea,#status,#portal-status) { color: var(--blog-text) !important; }
+html[data-blog-theme] a { color: var(--blog-accent) !important; }
+html[data-blog-theme] button:not(.item-title):not(.event-colored):not(.event-text-colored) { background-color: var(--blog-button); color: var(--blog-button-text) !important; }
+html[data-blog-theme] .item-title { color: inherit; }
+#banner .blog-cover-layer { position: absolute; inset: 0; z-index: 0; background-size: cover; background-repeat: no-repeat; pointer-events: none; }
+html[data-blog-theme] #banner { height: var(--blog-cover-height); min-height: 0; text-align: var(--blog-cover-align); color: var(--blog-cover-text) !important; font-family: var(--blog-cover-font) !important; overflow: auto; }
+html[data-blog-theme] #banner :is(#site-title,.blog-custom-title) { font-size: clamp(16px,7vw,var(--blog-cover-size)); }
+html:is([data-blog-cover="solid"],[data-blog-cover="photo"]) #banner { background: var(--blog-accent) !important; }
+html[data-blog-hide-intro] #site-intro,html[data-blog-custom-title] #site-title { display: none; }
+@media(max-width:440px) { .blog-grid { grid-template-columns: 1fr; } }
+@media(prefers-reduced-motion: reduce) { .blog-weather i { animation: none !important; } }

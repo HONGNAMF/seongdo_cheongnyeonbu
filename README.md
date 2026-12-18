@@ -55,3 +55,9 @@ insert into public.portal_admins (user_id) values ('관리자-사용자-UUID') o
 ## 비밀번호 글과 파일
 
 **비밀번호 글·파일 → 새 비밀번호 글**에서 공개 제목을 작성한 후 내용과 최대 4MB 파일을 잠글 수 있습니다. 일반 접속용 본문·첨부는 브라우저에서 암호화해 저장합니다. 승인된 임원용 사본은 Supabase의 별도 RLS 테이블에 저장되며, 임원은 비밀번호 없이 읽을 수 있습니다. 동일한 비밀번호로 다른 기기에서도 열고 수정할 수 있습니다. 서버에서 비밀번호를 복구할 수 없으므로 저장 시 14자 이상을 사용하세요. 제목은 공개됩니다. 이 기능으로 저장한 데이터는 브라우저의 일반 운영 ZIP과 별도로 Supabase 전체 데이터베이스 백업에 포함됩니다.
+
+## 내 블로그 꾸미기
+
+임원 로그인 후 상단 **꾸미기**를 엽니다. Supabase에서 `supabase/private-blog-customizer.sql`을 적용합니다. 설정은 사용자별 `portal_blog_preferences`, 이미지는 `youth-blog-private`에 비공개로 보관됩니다. 기존 공용 테마 사본은 `portal_internal.blog_theme_backup_before_customizer`에 있습니다.
+
+스프라이트 입력은 `pet.json`과 `spritesheet.png` 두 파일입니다. 예시 JSON은 `{"frames":[{"x":0,"y":0,"w":32,"h":32}],"animations":{"idle":[0],"move":[0]},"fps":8}`입니다. 이미지당 5MB, 계정당 16개까지 지원합니다.

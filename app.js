@@ -1,7 +1,8 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/+esm";
 import { url, publishableKey } from "./config.js";
 import { daysLabel } from "./dates.js";
-import { setupPortal } from "./portal.js";
+import { setupPortal, fontFamily } from "./portal.js";
+import { setupBlog } from "./blog-customizer.js";
 import { setupPasswordPosts } from "./password-posts.js";
 
 const byId = (id) => document.getElementById(id);
@@ -25,6 +26,7 @@ if (!url || !publishableKey) {
 
 function start(db) {
   const portal = setupPortal(db);
+  const blog = setupBlog(db, fontFamily, () => [...document.querySelectorAll('select[name="font"] option')].map((o) => [o.value, o.textContent]));
   setupPasswordPosts(db);
   void portal.open(null);
   byId("password").closest("details").hidden = true;
@@ -71,6 +73,7 @@ function start(db) {
   async function closeWorkspace() {
     generation++;
     activeUser = null;
+    blog.close();
     portal.close();
     byId("logout").hidden = true;
     byId("password").closest("details").hidden = true;
@@ -99,6 +102,7 @@ function start(db) {
     byId("password").closest("details").hidden = false;
     report("공유 목록에 연결 중입니다.");
     void portal.open(activeUser);
+    void blog.open(user);
     channel = db.channel("care-records").on("postgres_changes", {
       event: "*", schema: "public", table: "care_records"
     }, refresh).subscribe((connection) => {

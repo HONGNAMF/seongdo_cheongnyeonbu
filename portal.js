@@ -29,7 +29,7 @@ const webFonts = {
   "poor-story": ["Poor Story", "cursive", false]
 };
 const loadedFonts = new Set();
-function fontFamily(key) {
+export function fontFamily(key) {
   if (Object.hasOwn(fontChoices, key)) return fontChoices[key];
   if (!Object.hasOwn(webFonts, key)) return fontChoices.system;
   const [family, fallback, weighted] = webFonts[key];
