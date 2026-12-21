@@ -520,7 +520,38 @@ export function setupPortal(db) {
     finished.style.gridColumn = "1 / -1";
     finished.append(node("h3", year.value + "년도 행사 완료"));
     const list = node("div");
-    listAt(list, completed, true);
+    for (const item of [...completed].sort(itemOrder)) {
+      const card = itemCard(item, true);
+      const label = node("label", "완료");
+      label.className = "checkbox";
+      const check = node("input");
+      check.type = "checkbox";
+      check.checked = true;
+      check.setAttribute("aria-label", item.title + " 완료 해제");
+      label.prepend(check);
+      card.append(label);
+      check.onchange = async () => {
+        check.disabled = true;
+        try {
+          const { data, error } = await db.from("portal_items")
+            .update({ done: false, completion_year: null })
+            .eq("id", item.id).eq("version", item.version).select().maybeSingle();
+          if (error || !data) {
+            check.checked = true;
+            report("완료를 해제하지 못했습니다. 최신 목록을 다시 불러옵니다.");
+          } else {
+            items = items.map((row) => row.id === data.id ? data : row);
+            renderHome();
+            report("완료를 해제했습니다. 행사 목록으로 돌아갔습니다.");
+          }
+          await refresh();
+        } finally {
+          check.disabled = false;
+        }
+      };
+      list.append(card);
+    }
+    if (!completed.length) list.append(node("p", "완료한 행사가 없습니다."));
     finished.append(list);
     byId("year-list").replaceChildren(...sections, finished);
   }
