@@ -167,7 +167,7 @@ html[data-site-text] :is(input, textarea)::placeholder { color: inherit; opacity
 .event-edit { margin-top: 14px; }
 .event-settings { margin-top: 10px; }
 
-#blog-customizer { position: fixed; inset: 8px 8px auto auto; margin: 0; width: min(480px, calc(100vw - 16px)); max-height: min(82dvh, 800px); z-index: 40; box-shadow: 0 12px 42px #10231d44; }
+#blog-customizer { position: fixed; inset: 8px 8px auto auto; margin: 0; width: min(480px, calc(100vw - 16px)); max-height: min(82dvh, 800px); overflow-y: auto; overscroll-behavior: contain; z-index: 40; box-shadow: 0 12px 42px #10231d44; }
 .blog-group { border: 1px solid var(--line); border-radius: 9px; padding: 8px; margin-block: 8px; }
 .blog-group > button { margin: 4px 4px 2px 0; }
 .blog-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 8px; }
