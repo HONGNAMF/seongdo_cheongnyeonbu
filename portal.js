@@ -1023,7 +1023,11 @@ export function setupPortal(db) {
             editReport("완료 상태를 저장하지 못했습니다. 최신 내용을 불러옵니다.");
           } else {
             items = items.map((row) => row.id === data.id ? data : row);
-            if (edit.version === item.version) { edit.version = data.version; edit.done = data.done; }
+            if (edit.version === item.version) {
+              edit.version = data.version;
+              edit.done = data.done;
+              edit.completion_year = data.completion_year;
+            }
             form.elements.done.checked = data.done;
             editReport(data.done ? "행사를 완료했습니다." : "미완료로 변경했습니다.");
           }
