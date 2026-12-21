@@ -935,7 +935,7 @@ export function setupPortal(db) {
     menuTablePanels.set(cacheKey, panel);
     return panel;
   }
-  function checklistEntry(task, parentId, withTable = false) {
+  function checklistEntry(task, parentId, guidance = "") {
     const row = node("div");
     row.className = "item event-checklist-entry";
     const headline = node("div");
@@ -970,7 +970,10 @@ export function setupPortal(db) {
     headline.append(done, open);
     headline.append(node("span", [task.deadline ? "마감 " + task.deadline.slice(5).replace("-", "/") : "마감 미정", task.owner ? "담당 " + task.owner : "담당 미정"].join(" · ")));
     row.append(headline);
-    if (withTable) row.append(tableDisclosure(task, "", "task:" + task.id));
+    if (guidance) {
+      const line = guidance.replace(/\s+/g, " ").trim();
+      if (line) row.append(node("p", line.length > 100 ? line.slice(0, 99) + "…" : line));
+    }
     return row;
   }
   function menuCollection(item, path) {
@@ -1011,6 +1014,7 @@ export function setupPortal(db) {
   function renderRelated() {
     const related = byId("related");
     const expanded = new Set([...related.querySelectorAll("details[open][data-category]")].map((element) => element.dataset.category));
+    const completedWasOpen = related.querySelector(".completed-checklist")?.open;
     related.replaceChildren();
     eventSettings.replaceChildren();
     const item = edit?.id && items.find((row) => row.id === edit.id);
@@ -1093,7 +1097,48 @@ export function setupPortal(db) {
         const checklist = [...children].sort((a, b) =>
           Number(recruiting(b)) - Number(recruiting(a)) || Number(a.done) - Number(b.done) || itemOrder(a, b));
         tasks.className = "event-checklist";
-        tasks.append(node("h3", meeting ? "후속 업무 체크리스트" : "체크리스트"), ...checklist.map((task) => checklistEntry(task, item.id, true)));
+        const finished = checklist.filter((task) => task.done);
+        const remaining = checklist.filter((task) => !task.done);
+        const progressLine = overview.querySelector("p");
+        if (progressLine) {
+          progressLine.textContent = [
+            item.deadline ? "마감 " + item.deadline.slice(5).replace("-", "/") : "마감 미정",
+            item.owner ? "담당 " + item.owner : "담당 미정",
+            finished.length + "/" + checklist.length + " 완료"
+          ].join(" · ");
+        }
+        const notes = item.details.collection_notes || {};
+        const entries = new Map();
+        for (const task of checklist) {
+          const category = task.details?.mission_category;
+          const subcategory = task.details?.mission_subcategory;
+          const guidance = (subcategory && notes[JSON.stringify([category, subcategory])])
+            || (category && notes[JSON.stringify([category])]) || task.notes || "";
+          entries.set(task.id, checklistEntry(task, item.id, typeof guidance === "string" ? guidance : ""));
+        }
+        tasks.append(node("h3", meeting ? "후속 업무 체크리스트" : "체크리스트"));
+        tasks.append(...remaining.map((task) => entries.get(task.id)));
+        if (finished.length) {
+          const doneList = node("details");
+          doneList.className = "completed-checklist";
+          doneList.open = Boolean(completedWasOpen);
+          doneList.append(node("summary", "완료한 업무 " + finished.length + "개"), ...finished.map((task) => entries.get(task.id)));
+          tasks.append(doneList);
+        }
+        if (checklist.length) {
+          const batches = [];
+          for (let i = 0; i < checklist.length; i += 80) {
+            batches.push(db.from("portal_contact_tables").select("item_id").eq("section_key", "")
+              .in("item_id", checklist.slice(i, i + 80).map((task) => task.id)));
+          }
+          void Promise.all(batches).then((results) => {
+            if (!tasks.isConnected || edit?.id !== item.id) return;
+            const ids = new Set(results.flatMap(({data}) => (data || []).map((row) => row.item_id)));
+            for (const task of checklist) {
+              if (ids.has(task.id)) entries.get(task.id).append(tableDisclosure(task, "", "task:" + task.id));
+            }
+          });
+        }
       }
       if (children.length) related.prepend(tasks);
       {
@@ -1171,8 +1216,6 @@ export function setupPortal(db) {
           }
           await saveCategories(updated, order, remove ? "분류를 뺐습니다." : "분류를 추가했습니다.", newPath);
         }
-        const progress = node("p", "등록된 업무 " + existing.length + "건 · 완료 " + existing.filter((row) => row.done).length + "건");
-        if (existing.length) related.prepend(progress);
         const ideas = node("section");
         ideas.className = "item";
         const manage = node("details");
