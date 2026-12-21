@@ -19,7 +19,7 @@
 <details class="panel"><summary>준비 마감일 미정</summary><div id="undated"></div></details>
 <details class="panel"><summary>청년부 이전 자료함</summary><label>파일명 검색<input type="search" id="file-search"></label><div id="archives"></div><div id="archive-add"></div></details>
 </div>
-<section id="minutes" data-view class="panel" hidden><div class="toolbar"><h2>회의록</h2><button data-new="회의록" type="button">새 회의록</button></div><div id="meeting-list"></div></section>
+<section id="minutes" data-view class="panel" hidden><div class="toolbar"><h2>회의록</h2><button data-new="회의록" type="button">새 회의록</button></div><section class="item"><h3>다음 회의에서 논의할 안건</h3><form id="meeting-agenda-form" class="inline"><label>논의할 안건<input name="title" maxlength="200" required placeholder="회의에서 이야기할 내용을 적어 주세요"></label><button>안건 추가</button></form><div id="meeting-agendas"></div></section><div id="meeting-list"></div></section>
 <section id="board" data-view class="panel" hidden>
 <div class="toolbar"><h2 id="board-title">청년부 이야기</h2><button id="new-post" type="button">새 글</button></div>
 <label>게시판 연도<input class="year-input" id="board-year" type="number" min="1900" max="9999" value="2027" required></label>

@@ -358,7 +358,7 @@ export function setupPortal(db) {
     listAt(byId("month-list"), rows.filter((item) => inMonth(item, month.value)));
   }
   function scheduled() {
-    return items.filter((item) => item.kind !== "메모" && item.kind !== "게시글" && !(item.kind === "주요 행사" && item.done));
+    return items.filter((item) => item.kind !== "메모" && item.kind !== "게시글" && !item.details?.meeting_agenda && !(item.kind === "주요 행사" && item.done));
   }
   function selectedPlanningYear() { return year.validity.valid && year.value ? Number(year.value) : 2027; }
   function renderEvents(rows = scheduled()) {
@@ -410,7 +410,52 @@ export function setupPortal(db) {
     arrangingEvents = !arrangingEvents;
     renderEvents();
   };
+  function renderMeetingAgendas() {
+    const root = byId("meeting-agendas");
+    const agendas = items.filter((item) => item.details?.meeting_agenda === true);
+    const pending = [];
+    const finished = [];
+    for (const item of agendas) {
+      const row = node("div");
+      row.className = "toolbar";
+      const label = node("label", item.title);
+      label.className = "checkbox";
+      const check = node("input");
+      check.type = "checkbox";
+      check.checked = item.done;
+      check.setAttribute("aria-label", item.title + " 논의 완료");
+      label.prepend(check);
+      row.append(label, deleteControl(item, "안건", report, () => report("안건을 삭제했습니다.")));
+      check.onchange = async () => {
+        check.disabled = true;
+        try {
+          const { data, error } = await db.from("portal_items").update({ done: check.checked })
+            .eq("id", item.id).eq("version", item.version).select().maybeSingle();
+          if (!data || error) report("안건 상태를 저장하지 못했습니다.");
+          await refresh();
+        } finally { check.disabled = false; }
+      };
+      (item.done ? finished : pending).push(row);
+    }
+    const completed = node("details");
+    completed.open = Boolean(root.querySelector("details")?.open);
+    completed.append(node("summary", "논의 완료 " + finished.length + "개"), ...finished);
+    root.replaceChildren(...(pending.length ? pending : [node("p", "논의할 안건이 없습니다.")]), ...(finished.length ? [completed] : []));
+  }
+  byId("meeting-agenda-form").onsubmit = async (event) => {
+    event.preventDefault();
+    const title = event.target.elements.title.value.trim();
+    if (!session || !title) return;
+    event.submitter.disabled = true;
+    try {
+      const { error } = await db.from("portal_items").insert({ kind: "일반 업무", title, details: { meeting_agenda: true } });
+      if (error) { report("안건을 저장하지 못했습니다."); return; }
+      event.target.reset();
+      await refresh();
+    } finally { event.submitter.disabled = false; }
+  };
   function renderHome() {
+    renderMeetingAgendas();
     const rows = scheduled();
     const today = todayInKorea();
     const end = new Date(Date.parse(today) + 7 * 86400000).toISOString().slice(0, 10);
