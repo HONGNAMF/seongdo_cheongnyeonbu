@@ -200,3 +200,4 @@ html:is([data-blog-cover="solid"],[data-blog-cover="photo"]) #banner { backgroun
 html[data-blog-hide-intro] #site-intro,html[data-blog-custom-title] #site-title { display: none; }
 @media(max-width:440px) { .blog-grid { grid-template-columns: 1fr; } }
 @media(prefers-reduced-motion: reduce) { .blog-weather i { animation: none !important; } }
+html[data-blog-theme][data-blog-background="theme"] { background: var(--page); }
