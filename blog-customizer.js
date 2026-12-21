@@ -351,6 +351,18 @@ export function setupBlog(db, fontFamily, fontOptions) {
       layout.append(wrapper);
     }
     group.append(layout);
+    if (section === "pet") {
+      const uploadLabel = element("label", "내 이미지로 펫 등록");
+      const picker = element("input");
+      picker.type = "file";
+      picker.multiple = true;
+      picker.accept = ".png,.jpg,.jpeg,.webp,.gif,.json";
+      picker.onchange = () => { void upload([...picker.files], true); picker.value = ""; };
+      uploadLabel.ondragover = (event) => event.preventDefault();
+      uploadLabel.ondrop = (event) => { event.preventDefault(); void upload([...event.dataTransfer.files], true); };
+      uploadLabel.append(picker);
+      group.append(uploadLabel);
+    }
     if (section === "pet") group.append(
       action("펫 위치 편집", (event) => {
         editingPosition = !editingPosition; draft.pet.show = true; controls.get("pet.show").checked = true;
@@ -404,7 +416,7 @@ export function setupBlog(db, fontFamily, fontOptions) {
     if (!animations.idle && !animations.move) throw new Error("animations에 idle 또는 move 동작이 필요합니다.");
     return { width,height,frames: frames.map(({x,y,w,h}) => ({x,y,w,h})), animations, fps:clamp(Number(input.fps)||8,1,24) };
   }
-  async function upload(files) {
+  async function upload(files, asPet = false) {
     if (!user || busy || !files.length) return;
     if (draft.assets.length >= 16) { note("파일은 최대 16개까지 보관할 수 있습니다."); return; }
     busy = true;
@@ -444,8 +456,16 @@ export function setupBlog(db, fontFamily, fontOptions) {
       if (user !== account || !dialog.open) { if (user === account) await storage.remove([path]); return; }
       staged.add(path);
       draft.assets.push({id,path,name:sprite ? "스프라이트 펫" : file.name.slice(0,80),sprite});
-      updateAssetList();
-      note("파일을 등록했습니다. 펫·배경·표지에서 선택한 뒤 적용하세요.");
+      if (asPet) {
+        draft.enabled = true;
+        Object.assign(draft.pet, { id, show: true, mobile: "fixed" });
+        fill();
+        void paint();
+        note("펫이 화면에 표시됐습니다. 적용을 눌러 저장하세요.");
+      } else {
+        updateAssetList();
+        note("파일을 등록했습니다. 펫·배경·표지에서 선택한 뒤 적용하세요.");
+      }
     } catch (error) {
       if (user === account) note(error.message || "파일을 등록하지 못했습니다.");
     } finally { busy = false; }
