@@ -1,0 +1,2 @@
+alter table public.portal_items add column completion_year integer check (completion_year between 1900 and 9999);
+update public.portal_items set completion_year=2027 where kind='주요 행사' and done and event_date is null;

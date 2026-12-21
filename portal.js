@@ -357,7 +357,10 @@ export function setupPortal(db) {
     byId("month-caption").textContent = monthName(month.value) + " 일정";
     listAt(byId("month-list"), rows.filter((item) => inMonth(item, month.value)));
   }
-  function scheduled() { return items.filter((item) => item.kind !== "메모" && item.kind !== "게시글"); }
+  function scheduled() {
+    return items.filter((item) => item.kind !== "메모" && item.kind !== "게시글" && !(item.kind === "주요 행사" && item.done));
+  }
+  function selectedPlanningYear() { return year.validity.valid && year.value ? Number(year.value) : 2027; }
   function renderEvents(rows = scheduled()) {
     const root = byId("events");
     const slots = new Map((eventOrder?.event_ids || []).map((id, index) => [id, index]));
@@ -486,12 +489,12 @@ export function setupPortal(db) {
       const weekday = weekdays[new Date(value + "T00:00:00Z").getUTCDay()];
       return monthNumber + "/" + day + " (" + weekday + ")";
     };
-    const completed = rows.filter((item) => item.kind === "주요 행사" && item.done && item.event_date?.slice(0, 4) === year.value);
-    const completedIds = new Set(completed.map((item) => item.id));
+    const completed = items.filter((item) => item.kind === "주요 행사" && item.done &&
+      (item.event_date ? Number(item.event_date.slice(0, 4)) : item.completion_year ?? 2027) === selectedPlanningYear());
     const sections = [];
     for (let index = 1; index <= 12; index++) {
       const key = year.value + "-" + String(index).padStart(2, "0");
-      const records = rows.filter((item) => monthOf(item.event_date) === key && !completedIds.has(item.id)).sort(itemOrder);
+      const records = rows.filter((item) => monthOf(item.event_date) === key).sort(itemOrder);
       if (!records.length) continue;
       const section = node("section");
       section.className = "year-month";
@@ -1010,7 +1013,9 @@ export function setupPortal(db) {
       done.onchange = async () => {
         done.disabled = true;
         try {
-          const { data, error } = await db.from("portal_items").update({ done: done.checked })
+          const { data, error } = await db.from("portal_items").update({
+            done: done.checked, completion_year: done.checked ? selectedPlanningYear() : null
+          })
             .eq("id", item.id).eq("version", item.version).select().maybeSingle();
           if (edit?.id !== item.id) return;
           if (error || !data) {
@@ -1243,6 +1248,8 @@ export function setupPortal(db) {
       event_text_color: values.kind === "주요 행사" && form.elements.use_event_text_color.checked ? values.event_text_color : null,
       event_opacity: values.kind === "주요 행사" ? 100 - Number(values.event_transparency) : 100,
       event_priority: values.kind === "주요 행사" ? values.event_priority : "보통",
+      completion_year: values.kind === "주요 행사" && form.elements.done.checked
+        ? (editTarget.done ? editTarget.completion_year ?? 2027 : selectedPlanningYear()) : null,
       details: editTarget.details?.mission_category ? {
         ...formDetails(), mission_category: editTarget.details.mission_category,
         mission_subcategory: editTarget.details.mission_subcategory
