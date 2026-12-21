@@ -320,6 +320,7 @@ export function setupBlog(db, fontFamily, fontOptions) {
       const wrapper = element("label", label);
       const isSelect = Array.isArray(descriptor) || descriptor === "asset" || descriptor === "font";
       const input = element(isSelect ? "select" : "input");
+      input.setAttribute("aria-label", label);
       if (Array.isArray(descriptor)) selectOptions(input,descriptor);
       else if (descriptor === "font") selectOptions(input,[["","기존 글꼴"],...fontOptions()]);
       else if (descriptor === "check") input.type = "checkbox";
