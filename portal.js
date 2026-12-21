@@ -161,7 +161,7 @@ export function setupPortal(db) {
   eventSettings.className = "event-settings";
   eventEdit.append(node("summary", "편집"), eventSettings);
   form.before(eventEdit);
-  const overview = node("p");
+  const overview = node("div");
   overview.className = "event-overview";
   overview.hidden = true;
   byId("related").before(overview);
@@ -839,10 +839,11 @@ export function setupPortal(db) {
     eventEdit.open = overviewMode && same && eventEdit.open;
     eventEdit.hidden = !overviewMode;
     overview.hidden = !overviewMode;
-    overview.textContent = overviewMode ? [
+    overview.replaceChildren();
+    if (overviewMode) overview.append(node("p", [
       item.deadline ? "마감 " + item.deadline.slice(5).replace("-", "/") : "마감 미정",
       item.owner ? "담당 " + item.owner : "담당 미정"
-    ].join(" · ") : "";
+    ].join(" · ")));
     if (overviewMode) {
       byId("item-upload").closest("details").after(eventEdit);
       eventSettings.before(form);
@@ -983,10 +984,42 @@ export function setupPortal(db) {
     }
     const parent = items.find((row) => row.id === item.parent_id);
     if (parent) related.append(button("상위 기록 · " + parent.title, () => openItem(parent)));
-    const settingsTarget = ["주요 행사", "회의록"].includes(item.kind) ? eventSettings : related;
+    const settingsTarget = item.kind === "주요 행사" ? overview : item.kind === "회의록" ? eventSettings : related;
+    overview.querySelector(".event-record-actions")?.remove();
+    if (item.kind === "주요 행사") {
+      overview.querySelector(".event-direct-delete")?.remove();
+      const actions = node("div");
+      actions.className = "toolbar event-record-actions";
+      const label = node("label", "행사 완료");
+      label.className = "checkbox";
+      const done = node("input");
+      done.type = "checkbox";
+      done.checked = item.done;
+      label.prepend(done);
+      actions.append(label);
+      overview.append(actions);
+      done.onchange = async () => {
+        done.disabled = true;
+        try {
+          const { data, error } = await db.from("portal_items").update({ done: done.checked })
+            .eq("id", item.id).eq("version", item.version).select().maybeSingle();
+          if (edit?.id !== item.id) return;
+          if (error || !data) {
+            done.checked = item.done;
+            editReport("완료 상태를 저장하지 못했습니다. 최신 내용을 불러옵니다.");
+          } else {
+            items = items.map((row) => row.id === data.id ? data : row);
+            if (edit.version === item.version) { edit.version = data.version; edit.done = data.done; }
+            form.elements.done.checked = data.done;
+            editReport(data.done ? "행사를 완료했습니다." : "미완료로 변경했습니다.");
+          }
+          await refresh();
+        } finally { done.disabled = false; }
+      };
+    }
     const label = { "주요 행사": "행사", "회의록": "회의록", "일반 업무": "업무", "게시글": "게시글" }[item.kind];
     if (label) {
-      settingsTarget.append(deleteControl(item, label, editReport, () => {
+      const remove = deleteControl(item, label, editReport, () => {
         if (edit?.id !== item.id) return;
         if (parent) {
           openItem(parent);
@@ -995,7 +1028,11 @@ export function setupPortal(db) {
           closeEditor();
           report(label + " 삭제가 완료됐습니다.");
         }
-      }));
+      });
+      if (item.kind === "주요 행사") {
+        remove.classList.add("event-direct-delete");
+        overview.querySelector(".event-record-actions").append(remove);
+      } else settingsTarget.append(remove);
     }
     if (item.kind === "회의록" || item.kind === "주요 행사") {
       const meeting = item.kind === "회의록";
