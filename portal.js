@@ -486,10 +486,12 @@ export function setupPortal(db) {
       const weekday = weekdays[new Date(value + "T00:00:00Z").getUTCDay()];
       return monthNumber + "/" + day + " (" + weekday + ")";
     };
+    const completed = rows.filter((item) => item.kind === "주요 행사" && item.done && item.event_date?.slice(0, 4) === year.value);
+    const completedIds = new Set(completed.map((item) => item.id));
     const sections = [];
     for (let index = 1; index <= 12; index++) {
       const key = year.value + "-" + String(index).padStart(2, "0");
-      const records = rows.filter((item) => monthOf(item.event_date) === key).sort(itemOrder);
+      const records = rows.filter((item) => monthOf(item.event_date) === key && !completedIds.has(item.id)).sort(itemOrder);
       if (!records.length) continue;
       const section = node("section");
       section.className = "year-month";
@@ -510,7 +512,14 @@ export function setupPortal(db) {
       }
       sections.push(section);
     }
-    byId("year-list").replaceChildren(...(sections.length ? sections : [node("p", "행사일이 확정된 일정이 없습니다.")]));
+    const finished = node("section");
+    finished.className = "year-month";
+    finished.style.gridColumn = "1 / -1";
+    finished.append(node("h3", year.value + "년도 행사 완료"));
+    const list = node("div");
+    listAt(list, completed, true);
+    finished.append(list);
+    byId("year-list").replaceChildren(...sections, finished);
   }
   function moveMonth(offset) {
     if (!month.value) month.value = monthOf(todayInKorea());
